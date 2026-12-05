@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # clean-builds.sh — remove all build output under Automata
-# (parent repo + every submodule). Source files are never touched.
+# (the monorepo root + every project: fsm_studio, pda_studio, ui_repo, ...).
+# Source files are never touched.
 #
 # Usage:
 #   scripts/clean-builds.sh             # delete build output
@@ -83,6 +84,22 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-for d in "${DIRS[@]}";  do rm -rf  "$d"; done
-for f in "${FILES[@]}"; do rm -f   "$f"; done
+# Tolerate locked files (e.g. a .vs / build held by an open Visual Studio or Qt
+# Creator): a failing rm must NOT abort the run (set -e), or everything sorted
+# after it would be skipped. Attempt every target, then report any that survived.
+set +e
+for d in "${DIRS[@]}";  do rm -rf "$d" 2>/dev/null; done
+for f in "${FILES[@]}"; do rm -f  "$f" 2>/dev/null; done
+set -e
+
+REMAIN=()
+for d in "${DIRS[@]}";  do if [ -e "$d" ]; then REMAIN+=("$d"); fi; done
+for f in "${FILES[@]}"; do if [ -e "$f" ]; then REMAIN+=("$f"); fi; done
+
+if [ "${#REMAIN[@]}" -gt 0 ]; then
+  echo "Removed build output, but these could not be fully deleted"
+  echo "(likely open in Visual Studio / Qt Creator — close it and re-run):"
+  for p in "${REMAIN[@]}"; do echo "  still present  $p"; done
+  exit 1
+fi
 echo "Done — build output removed."

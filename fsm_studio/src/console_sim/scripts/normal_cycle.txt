@@ -1,0 +1,13 @@
+# A normal ablation cycle in SYNC mode: connect, enable pacing, then
+# prepare -> charge -> confirm -> deliver -> complete -> cooldown -> charged.
+dev:cath_connected      # -> SYSTEM_READY
+flag:cqm_pass           # CQM must pass to arm therapy
+flag:sync               # sync mode (pacing required)
+flag:pace_on            # satisfies the pace/sync guard
+usr:prepare             # SYSTEM_READY -> CHARGING
+tmr:charge_done         # CHARGING  -> CHARGED
+usr:confirm             # CHARGED    -> ABLATE_READY
+usr:deliver             # ABLATE_READY -> ABLATE_ACTIVE
+dev:ablate_complete     # ABLATE_ACTIVE -> ABLATE_COMPLETE  (UART 0x31 from the board)
+tmr:complete_done       # ABLATE_COMPLETE -> COOLDOWN
+tmr:cooldown_done       # COOLDOWN   -> CHARGED  (ready for the next lesion)

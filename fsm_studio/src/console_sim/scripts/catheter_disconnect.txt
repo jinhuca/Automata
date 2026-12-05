@@ -1,0 +1,9 @@
+# Losing the catheter mid-therapy drops straight to CATHETER_DISCONNECTED
+# from any state; reconnecting returns to SYSTEM_READY.
+dev:cath_connected
+flag:cqm_pass
+flag:async
+usr:prepare             # -> CHARGING
+tmr:charge_done         # -> CHARGED
+dev:cath_disconnected   # CHARGED -> CATHETER_DISCONNECTED (disconnect warning raised)
+dev:cath_connected      # -> SYSTEM_READY

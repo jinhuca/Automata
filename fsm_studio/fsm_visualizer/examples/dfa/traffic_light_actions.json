@@ -1,0 +1,153 @@
+{
+    "definition": {
+        "accept": "",
+        "actions": "Red : red lamp on : red lamp off\nGreen : green lamp on : green lamp off\nYellow : yellow lamp on : yellow lamp off",
+        "initial": "Red",
+        "states": "Red, Green, Yellow",
+        "symbols": "tick",
+        "transitions": "Red, tick, Green\nGreen, tick, Yellow\nYellow, tick, Red"
+    },
+    "run": {
+        "stepInterval": 900,
+        "word": "tick tick tick tick tick tick"
+    },
+    "ui": {
+        "locked": false,
+        "use3D": false
+    },
+    "version": 1,
+    "view": {
+        "acceptColor": "#15803d",
+        "actionAngle": {
+        },
+        "allStateScale": 1,
+        "currentColor": "#f59e0b",
+        "curvature": 30,
+        "customLayout2d": {
+        },
+        "edgeAbbrev": {
+        },
+        "edgeAnchor": {
+            "Green\u001ftick\u001fYellow": {
+                "fa": 2.485193318759926,
+                "ta": 0.32004140959397914
+            },
+            "Red\u001ftick\u001fGreen": {
+                "fa": -0.06994246284353141,
+                "ta": -1.1065167932456068
+            },
+            "Yellow\u001ftick\u001fRed": {
+                "fa": -1.725107252291941,
+                "ta": 3.102889364490336
+            }
+        },
+        "edgeBend": {
+            "Green\u001ftick\u001fYellow": -79.75000170662122,
+            "Red\u001ftick\u001fGreen": -115.70316984943187,
+            "Yellow\u001ftick\u001fRed": -35.44959991480823
+        },
+        "edgeColorOv": "",
+        "edgeSelf": {
+        },
+        "edgeStyle": "curved",
+        "edgeWidthScale": 1,
+        "initialColor": "#15803d",
+        "labelColor": "",
+        "layout2d": "grid",
+        "nodeColor": "",
+        "nodes": [
+            {
+                "name": "Red",
+                "pinned": true,
+                "x": 340,
+                "y": 150
+            },
+            {
+                "name": "Green",
+                "pinned": true,
+                "x": 520,
+                "y": 380
+            },
+            {
+                "name": "Yellow",
+                "pinned": true,
+                "x": 160,
+                "y": 380
+            }
+        ],
+        "showActions": true,
+        "showGrid": true,
+        "startAngle": {
+        },
+        "stateAbbrev": {
+        },
+        "stateColors": {
+        },
+        "stateSizes": {
+        },
+        "symbolAbbrev": {
+        },
+        "tokenColor": "#2563eb",
+        "tokenScale": 1,
+        "tokenStyle": "comet"
+    },
+    "view3d": {
+        "arrowScale": 0.3,
+        "camOrigin": [
+            -20,
+            -20,
+            0
+        ],
+        "camPos": [
+            0,
+            84.28641510009766,
+            208.61619567871094
+        ],
+        "camRot": [
+            -22,
+            0,
+            0
+        ],
+        "curvature": 0.32241379310344825,
+        "customLayout3d": {
+        },
+        "edgeColor": "",
+        "edgeColors": {
+        },
+        "edgeCtrl": {
+        },
+        "edgeHead": {
+        },
+        "edgeLabelColor": "",
+        "edgeLabelSize": 11,
+        "edgeLoop": {
+        },
+        "edgeScale": 0.159375,
+        "edgeStyle": "curved",
+        "edgeTail": {
+        },
+        "enclosureAlpha": 0.2016949152542373,
+        "labelAlong": 0.20037453183520595,
+        "layout3d": "sphere",
+        "nodeColor": "",
+        "nodeLabelSize": 10,
+        "nodeScale": 0.2,
+        "panePos": {
+        },
+        "positions": {
+        },
+        "showAxes": false,
+        "showEdgeLabels": false,
+        "showGrid": true,
+        "stateColors": {
+        },
+        "tokenScale": 0.159375,
+        "tokenStyle": "chevron"
+    },
+    "window": {
+        "height": 1032,
+        "width": 1920,
+        "x": 0,
+        "y": 0
+    }
+}

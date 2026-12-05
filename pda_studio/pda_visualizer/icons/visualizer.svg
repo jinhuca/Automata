@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- initial-state stub -->
+  <path d="M3 24 h6" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+  <!-- two states joined by a transition edge -->
+  <circle cx="16" cy="24" r="8" fill="#4789EB" fill-opacity="0.20" stroke="#4789EB" stroke-width="3"/>
+  <path d="M26 24 h10" fill="none" stroke="#4789EB" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="40,24 31,20 31,28" fill="#4789EB"/>
+  <circle cx="46" cy="24" r="8" fill="#4789EB" fill-opacity="0.20" stroke="#4789EB" stroke-width="3"/>
+  <!-- pushdown stack (three cells, top highlighted) -->
+  <rect x="22" y="40" width="20" height="7" rx="1.5" fill="#f59e0b" fill-opacity="0.30" stroke="#f59e0b" stroke-width="2.4"/>
+  <rect x="22" y="47" width="20" height="7" rx="1.5" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
+  <rect x="22" y="54" width="20" height="7" rx="1.5" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
+</svg>

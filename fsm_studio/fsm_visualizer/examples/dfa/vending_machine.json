@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "nickel, dime",
+        "states": "c0, c5, c10, c15, c20, Dispense",
+        "transitions": "c0, nickel, c5\nc0, dime, c10\nc5, nickel, c10\nc5, dime, c15\nc10, nickel, c15\nc10, dime, c20\nc15, nickel, c20\nc15, dime, Dispense\nc20, nickel, Dispense\nc20, dime, Dispense\nDispense, nickel, c5\nDispense, dime, c10",
+        "initial": "c0",
+        "accept": "Dispense",
+        "actions": "Dispense : dispense drink : "
+    },
+    "run": {
+        "stepInterval": 800,
+        "word": "dime dime nickel"
+    }
+}

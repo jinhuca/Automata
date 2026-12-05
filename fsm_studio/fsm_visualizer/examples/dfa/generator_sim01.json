@@ -1,0 +1,310 @@
+{
+    "definition": {
+        "accept": "CatheterDisconnected, SystemReady, Charged",
+        "actions": "Charging: Charging : Charged",
+        "initial": "CatheterDisconnected",
+        "states": "CatheterDisconnected, SystemReady, Charging, Charged, PaceCapture, AblateReady, AblateActive, AblateComplete, Cooldown",
+        "symbols": "CatheterConnected, CatheterDisconnected, Prepare, ChargeComplete, Pace, Confirm, Deliver, AblateComplete, CooldownStart, CooldownComplete, Standby, ChargedTimeout, AblateReadyTimeout, Abort, Fault",
+        "transitions": "CatheterDisconnected, CatheterConnected, SystemReady\nSystemReady, Prepare, Charging\nCharging, ChargeComplete, Charged\nCharged, Pace, PaceCapture\nPaceCapture, Confirm, AblateReady\nCharged, Confirm, AblateReady\nAblateReady, Deliver, AblateActive\nAblateActive, AblateComplete, AblateComplete\nAblateComplete, CooldownStart, Cooldown\nCooldown, CooldownComplete, Charged\nCooldown, Standby, SystemReady\nCharged, ChargedTimeout, SystemReady\nAblateReady, AblateReadyTimeout, Charged\nPaceCapture, Abort, Charged\nAblateReady, Abort, Charged\nAblateActive, Abort, Charged\nSystemReady, CatheterDisconnected, CatheterDisconnected\nCharging, CatheterDisconnected, CatheterDisconnected\nCharged, CatheterDisconnected, CatheterDisconnected\nAblateReady, CatheterDisconnected, CatheterDisconnected\nCatheterDisconnected, Fault, CatheterDisconnected\nSystemReady, Fault, SystemReady\nCharging, Fault, SystemReady\nCharged, Fault, SystemReady\nPaceCapture, Fault, SystemReady\nAblateReady, Fault, SystemReady\nAblateActive, Fault, SystemReady\nAblateComplete, Fault, SystemReady\nCooldown, Fault, SystemReady"
+    },
+    "run": {
+        "stepInterval": 1650,
+        "word": "CatheterConnected Prepare ChargeComplete Pace Confirm Deliver AblateComplete CooldownStart Standby\n CatheterDisconnected"
+    },
+    "ui": {
+        "locked": false,
+        "use3D": true
+    },
+    "version": 1,
+    "view": {
+        "acceptColor": "#15803d",
+        "actionAngle": {
+            "Charging": 0.2562943937493469
+        },
+        "allStateScale": 1.6,
+        "currentColor": "#f59e0b",
+        "curvature": 39,
+        "customLayout2d": {
+        },
+        "edgeAbbrev": {
+        },
+        "edgeAnchor": {
+            "AblateActive\u001fAblateComplete\u001fAblateComplete": {
+                "ta": 0.5367541903501729
+            },
+            "AblateActive\u001fFault\u001fSystemReady": {
+                "fa": -2.311830271013698
+            },
+            "AblateComplete\u001fCooldownStart\u001fCooldown": {
+                "fa": 2.3225523853998915,
+                "ta": 1.0519768300063017
+            },
+            "AblateReady\u001fAblateReadyTimeout\u001fCharged": {
+                "fa": -1.0381107192512191,
+                "ta": 0.13976859729354757
+            },
+            "AblateReady\u001fAbort\u001fCharged": {
+                "fa": -1.422509196228641,
+                "ta": 0.6546891865005976
+            },
+            "AblateReady\u001fCatheterDisconnected\u001fCatheterDisconnected": {
+                "ta": 0.7013939721583986
+            },
+            "AblateReady\u001fDeliver\u001fAblateActive": {
+                "fa": 2.0484966260585704
+            },
+            "AblateReady\u001fFault\u001fSystemReady": {
+                "fa": 2.8225255200709243
+            },
+            "CatheterDisconnected\u001fCatheterConnected\u001fSystemReady": {
+                "fa": 2.4810844993384684,
+                "ta": -2.9890135393279427
+            },
+            "Charged\u001fCatheterDisconnected\u001fCatheterDisconnected": {
+                "fa": -2.2202138281788937,
+                "ta": -0.6086255195090705
+            },
+            "Charged\u001fFault\u001fSystemReady": {
+                "fa": 2.3087400270797254
+            },
+            "Charged\u001fPace\u001fPaceCapture": {
+                "fa": -0.30789682746044317,
+                "ta": -2.8745898030976935
+            },
+            "Charging\u001fCatheterDisconnected\u001fCatheterDisconnected": {
+                "fa": -2.7316255062342427
+            },
+            "Charging\u001fChargeComplete\u001fCharged": {
+                "fa": -0.910679823129752,
+                "ta": -2.7680218786545865
+            },
+            "Charging\u001fFault\u001fSystemReady": {
+                "fa": 2.738868768100945
+            },
+            "Cooldown\u001fCooldownComplete\u001fCharged": {
+                "fa": 0.008122354629787842,
+                "ta": 1.8911336752505643
+            },
+            "Cooldown\u001fFault\u001fSystemReady": {
+                "ta": 1.0941664038407812
+            },
+            "Cooldown\u001fStandby\u001fSystemReady": {
+                "fa": -1.4173034922946244,
+                "ta": 1.723220942452035
+            },
+            "PaceCapture\u001fAbort\u001fCharged": {
+                "fa": -2.058566096925037,
+                "ta": -0.9381949875614848
+            },
+            "PaceCapture\u001fConfirm\u001fAblateReady": {
+                "ta": -0.3668932949525431
+            },
+            "PaceCapture\u001fFault\u001fSystemReady": {
+                "ta": -0.05854176327614476
+            },
+            "SystemReady\u001fCatheterDisconnected\u001fCatheterDisconnected": {
+                "fa": -1.9069596010266214,
+                "ta": 1.216778740558714
+            },
+            "SystemReady\u001fPrepare\u001fCharging": {
+                "ta": 1.8310932008970244
+            }
+        },
+        "edgeBend": {
+            "AblateActive\u001fAblateComplete\u001fAblateComplete": -38.95276285826436,
+            "AblateComplete\u001fCooldownStart\u001fCooldown": -67.87033557317373,
+            "AblateReady\u001fAblateReadyTimeout\u001fCharged": 361.0164064601863,
+            "AblateReady\u001fCatheterDisconnected\u001fCatheterDisconnected": 30.353199281767996,
+            "AblateReady\u001fDeliver\u001fAblateActive": -52.311286103586205,
+            "AblateReady\u001fFault\u001fSystemReady": 33.309891443147585,
+            "CatheterDisconnected\u001fCatheterConnected\u001fSystemReady": 137.67132449794346,
+            "Charged\u001fCatheterDisconnected\u001fCatheterDisconnected": 107.79239512791715,
+            "Charged\u001fChargedTimeout\u001fSystemReady": 124.20188835849653,
+            "Charged\u001fConfirm\u001fAblateReady": 206.51953695610374,
+            "Charged\u001fFault\u001fSystemReady": -42.15654007771536,
+            "Charged\u001fPace\u001fPaceCapture": 48.15535730821808,
+            "Charging\u001fChargeComplete\u001fCharged": -78.52745821584595,
+            "Cooldown\u001fFault\u001fSystemReady": 102.51762852758128,
+            "Cooldown\u001fStandby\u001fSystemReady": -77.0010169375823,
+            "PaceCapture\u001fAbort\u001fCharged": 87.35405337095958,
+            "PaceCapture\u001fConfirm\u001fAblateReady": -94.22733994681857,
+            "SystemReady\u001fCatheterDisconnected\u001fCatheterDisconnected": 35.836670300000314
+        },
+        "edgeColorOv": "",
+        "edgeLabelColors": {
+        },
+        "edgeLabelOffsets": {
+        },
+        "edgeSelf": {
+            "SystemReady\u001fFault\u001fSystemReady": {
+                "a": 2.7037314869149816,
+                "r": 77.77132803378676
+            }
+        },
+        "edgeStyle": "curved",
+        "edgeWidthScale": 1,
+        "initialColor": "#15803d",
+        "labelColor": "",
+        "layout2d": "grid",
+        "nodeColor": "",
+        "nodes": [
+            {
+                "name": "CatheterDisconnected",
+                "pinned": true,
+                "x": 80,
+                "y": 80
+            },
+            {
+                "name": "SystemReady",
+                "pinned": true,
+                "x": 200,
+                "y": 540
+            },
+            {
+                "name": "Charging",
+                "pinned": true,
+                "x": 460,
+                "y": 160
+            },
+            {
+                "name": "Charged",
+                "pinned": true,
+                "x": 1117,
+                "y": 60
+            },
+            {
+                "name": "PaceCapture",
+                "pinned": true,
+                "x": 1812,
+                "y": 108
+            },
+            {
+                "name": "AblateReady",
+                "pinned": true,
+                "x": 1860,
+                "y": 920
+            },
+            {
+                "name": "AblateActive",
+                "pinned": true,
+                "x": 1178,
+                "y": 884
+            },
+            {
+                "name": "AblateComplete",
+                "pinned": true,
+                "x": 680,
+                "y": 880
+            },
+            {
+                "name": "Cooldown",
+                "pinned": true,
+                "x": 40,
+                "y": 880
+            }
+        ],
+        "showActions": true,
+        "showEdgeLabels": true,
+        "showGrid": true,
+        "showNodeLabels": true,
+        "startAngle": {
+            "CatheterDisconnected": -2.7843939888397724
+        },
+        "stateAbbrev": {
+            "CatheterDisconnected": "CD"
+        },
+        "stateColors": {
+        },
+        "stateLabelColors": {
+        },
+        "stateLabelOffsets": {
+        },
+        "stateSizes": {
+            "Charged": 1.2770618556701032
+        },
+        "symbolAbbrev": {
+            "Prepare": "P"
+        },
+        "tokenColor": "#f59e0b",
+        "tokenScale": 1,
+        "tokenStyle": "comet"
+    },
+    "view3d": {
+        "arrowScale": 0.3,
+        "camOrigin": [
+            -15.42443561553955,
+            -19.55555534362793,
+            -26.15568733215332
+        ],
+        "camPos": [
+            0,
+            102.7059555053711,
+            318.876220703125
+        ],
+        "camRot": [
+            -22,
+            0,
+            0
+        ],
+        "curvature": 0.36217228464419465,
+        "customLayout3d": {
+        },
+        "edgeColor": "",
+        "edgeColors": {
+        },
+        "edgeCtrl": {
+            "AblateActive\u001fFault\u001fSystemReady": [
+                -61.55057144165039,
+                38.19651794433594,
+                189.5813751220703
+            ]
+        },
+        "edgeHead": {
+        },
+        "edgeLabelColor": "",
+        "edgeLabelColors": {
+        },
+        "edgeLabelOffsets": {
+        },
+        "edgeLabelSize": 10,
+        "edgeScale": 0.1,
+        "edgeStyle": "curved",
+        "edgeTail": {
+        },
+        "enclosureAlpha": 0.03239829448000014,
+        "labelAlong": 0.20037453183520595,
+        "layout3d": "sphere",
+        "nodeColor": "",
+        "nodeLabelSize": 11,
+        "nodeScale": 0.10423728813559323,
+        "panePos": {
+        },
+        "positions": {
+            "PaceCapture": [
+                -138.81991577148438,
+                0,
+                -147.40118408203125
+            ]
+        },
+        "showAxes": false,
+        "showEdgeLabels": true,
+        "showGrid": true,
+        "showNodeLabels": false,
+        "stateColors": {
+        },
+        "stateLabelColors": {
+        },
+        "stateLabelOffsets": {
+        },
+        "stateSizes": {
+        },
+        "tokenScale": 0.1,
+        "tokenStyle": "chevron"
+    },
+    "window": {
+        "height": 1032,
+        "width": 1920,
+        "x": -1008,
+        "y": -2155
+    }
+}

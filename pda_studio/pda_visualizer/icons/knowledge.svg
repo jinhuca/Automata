@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- open book -->
+  <path d="M32 16 C26 12 17 12 10 14 L10 48 C17 46 26 46 32 50 Z"
+        fill="#4789EB" fill-opacity="0.20" stroke="#4789EB" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M32 16 C38 12 47 12 54 14 L54 48 C47 46 38 46 32 50 Z"
+        fill="#4789EB" fill-opacity="0.10" stroke="#4789EB" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M32 16 L32 50" fill="none" stroke="#4789EB" stroke-width="3"/>
+  <!-- text lines -->
+  <path d="M16 24 h10 M16 31 h10 M38 24 h10 M38 31 h10" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,9 @@
+# Guard demo: in SYNC mode with pacing OFF, Prepare is rejected (the GUI shows
+# "Must enable pacing before preparing"). Enabling pacing then lets it through.
+dev:cath_connected
+flag:cqm_pass
+flag:sync
+flag:pace_off           # pacing off + sync => prepare guard fails
+usr:prepare             # [no effect] — rejected, stays in SYSTEM_READY
+flag:pace_on            # now the guard passes
+usr:prepare             # SYSTEM_READY -> CHARGING

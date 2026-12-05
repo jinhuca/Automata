@@ -1,0 +1,14 @@
+# Abnormal paths:
+#  - a fault (UART 0x02) self-recovers to idle;
+#  - an E-STOP / error (UART 0x03) strands the loop in place until dismissed.
+dev:cath_connected
+flag:cqm_pass
+flag:async
+usr:prepare             # -> CHARGING
+tmr:charge_done         # -> CHARGED
+usr:confirm             # -> ABLATE_READY
+usr:deliver             # -> ABLATE_ACTIVE
+dev:estop               # E-STOP: stranded in ABLATE_ACTIVE (self-loop, awaiting dismiss)
+usr:dismiss             # release/clear -> returnToChargedAfterMessage -> CHARGED
+usr:confirm             # resume: CHARGED -> ABLATE_READY
+dev:fault               # fault -> SYSTEM_READY (self-recovers)

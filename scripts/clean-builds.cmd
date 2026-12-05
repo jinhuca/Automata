@@ -1,8 +1,8 @@
 @echo off
 rem ============================================================
 rem clean-builds.cmd - remove all build output under Automata
-rem (parent repo + every submodule). Source files are never touched.
-rem Windows CMD equivalent of clean-builds.sh.
+rem (the monorepo root + every project: fsm_studio, pda_studio, ui_repo, ...).
+rem Source files are never touched. Windows CMD equivalent of clean-builds.sh.
 rem
 rem Usage:
 rem   scripts\clean-builds.cmd             delete build output
@@ -17,6 +17,7 @@ set "SCRIPTDIR=%~dp0"
 
 set "DRY=0"
 set "DEEP=0"
+set "REMAIN=0"
 :parse
 if "%~1"=="" goto parsed
 if /i "%~1"=="--dry-run" set "DRY=1" & shift & goto parse
@@ -45,9 +46,16 @@ if "!FOUND!"=="0" (
 )
 if "!DRY!"=="1" (
   echo Dry run complete. Re-run without --dry-run to delete.
-) else (
-  echo Done - build output removed.
+  popd
+  exit /b 0
 )
+if "!REMAIN!"=="1" (
+  echo Removed build output, but some items could not be deleted
+  echo ^(likely open in Visual Studio / Qt Creator - close it and re-run^).
+  popd
+  exit /b 1
+)
+echo Done - build output removed.
 popd
 exit /b 0
 
@@ -60,11 +68,14 @@ rem below, so only files outside build output are seen here).
 for %%F in ("%~1\CMakeCache.txt" "%~1\cmake_install.cmake" "%~1\CTestTestfile.cmake") do if exist "%%~fF" (
   set "FOUND=1"
   echo   file  %%~fF
-  if "!DRY!"=="0" del /f /q "%%~fF" 2>nul
+  if "!DRY!"=="0" ( del /f /q "%%~fF" 2>nul & if exist "%%~fF" set "REMAIN=1" )
 )
 
-for /d %%S in ("%~1\*") do (
-  set "nm=%%~nxS"
+rem Enumerate ALL subdirectories, including hidden ones such as .vs — plain
+rem `for /d` skips hidden/system folders, so use `dir /a:d /b` which lists them.
+for /f "delims=" %%S in ('dir /a:d /b "%~1" 2^>nul') do (
+  set "nm=%%S"
+  set "full=%~1\%%S"
 
   set "isbuild=0"
   for %%N in (build out bin obj CMakeFiles .vs x64 x86 Debug Release __pycache__) do if /i "!nm!"=="%%N" set "isbuild=1"
@@ -77,15 +88,15 @@ for /d %%S in ("%~1\*") do (
     rem never descend; remove whole tree only in --deep mode
     if "!DEEP!"=="1" (
       set "FOUND=1"
-      echo   dir   %%~fS
-      if "!DRY!"=="0" rd /s /q "%%~fS" 2>nul
+      echo   dir   !full!
+      if "!DRY!"=="0" ( rd /s /q "!full!" 2>nul & if exist "!full!" set "REMAIN=1" )
     )
   ) else if "!isbuild!"=="1" (
     set "FOUND=1"
-    echo   dir   %%~fS
-    if "!DRY!"=="0" rd /s /q "%%~fS" 2>nul
+    echo   dir   !full!
+    if "!DRY!"=="0" ( rd /s /q "!full!" 2>nul & if exist "!full!" set "REMAIN=1" )
   ) else (
-    call :scan "%%~fS"
+    call :scan "!full!"
   )
 )
 exit /b 0

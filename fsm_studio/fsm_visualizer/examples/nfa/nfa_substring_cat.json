@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "c, a, t, x",
+        "states": "q0, q1, q2, q3",
+        "transitions": "q0, c, q0\nq0, a, q0\nq0, t, q0\nq0, x, q0\nq0, c, q1\nq1, a, q2\nq2, t, q3\nq3, c, q3\nq3, a, q3\nq3, t, q3\nq3, x, q3",
+        "initial": "q0",
+        "accept": "q3",
+        "actions": ""
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "x c a t x"
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "a, b",
+        "states": "q0, qa, qb",
+        "transitions": "q0, ε, qa\nq0, ε, qb\nqa, a, qa\nqb, b, qb",
+        "initial": "q0",
+        "accept": "qa, qb",
+        "actions": ""
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "a a a"
+    }
+}

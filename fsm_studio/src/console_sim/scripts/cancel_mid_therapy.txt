@@ -1,0 +1,7 @@
+# User cancels (or releases the footswitch) mid-charge: returnToIdle.
+dev:cath_connected
+flag:cqm_pass
+flag:async              # async mode bypasses the pacing requirement
+usr:prepare             # -> CHARGING
+tmr:charge_done         # -> CHARGED
+usr:cancel              # CHARGED -> SYSTEM_READY (stop timers, GPIO off)

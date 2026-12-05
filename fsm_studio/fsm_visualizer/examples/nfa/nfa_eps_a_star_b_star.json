@@ -1,0 +1,132 @@
+{
+    "definition": {
+        "accept": "q1",
+        "actions": "",
+        "initial": "q0",
+        "states": "q0, q1",
+        "symbols": "a, b",
+        "transitions": "q0, a, q0\nq0, ε, q1\nq1, b, q1"
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "a a b b"
+    },
+    "ui": {
+        "accent": "#00000000",
+        "locked": false,
+        "themeName": "dark",
+        "use3D": false
+    },
+    "version": 1,
+    "view": {
+        "acceptColor": "#15803d",
+        "actionAngle": {
+        },
+        "allStateScale": 1,
+        "currentColor": "#f59e0b",
+        "curvature": 26,
+        "customLayout2d": {
+        },
+        "edgeAbbrev": {
+        },
+        "edgeAnchor": {
+        },
+        "edgeBend": {
+        },
+        "edgeColorOv": "",
+        "edgeSelf": {
+        },
+        "edgeStyle": "curved",
+        "edgeWidthScale": 1,
+        "initialColor": "#15803d",
+        "labelColor": "",
+        "layout2d": "grid",
+        "nodeColor": "",
+        "nodes": [
+            {
+                "name": "q0",
+                "pinned": true,
+                "x": 500,
+                "y": 440
+            },
+            {
+                "name": "q1",
+                "pinned": true,
+                "x": 1000,
+                "y": 438
+            }
+        ],
+        "showActions": true,
+        "showGrid": true,
+        "startAngle": {
+        },
+        "stateAbbrev": {
+        },
+        "stateColors": {
+        },
+        "stateSizes": {
+        },
+        "symbolAbbrev": {
+        },
+        "tokenColor": "#f59e0b",
+        "tokenScale": 1,
+        "tokenStyle": "dot"
+    },
+    "view3d": {
+        "arrowScale": 0.42966101694915254,
+        "camOrigin": [
+            0,
+            0,
+            0
+        ],
+        "camPos": [
+            0,
+            53.0880012512207,
+            131.3974151611328
+        ],
+        "camRot": [
+            -22,
+            0,
+            0
+        ],
+        "curvature": 0.25,
+        "customLayout3d": {
+        },
+        "edgeColor": "",
+        "edgeColors": {
+        },
+        "edgeCtrl": {
+        },
+        "edgeHead": {
+        },
+        "edgeLabelColor": "",
+        "edgeLabelSize": 18,
+        "edgeScale": 0.11610169491525424,
+        "edgeStyle": "straight",
+        "edgeTail": {
+        },
+        "enclosureAlpha": 0.2016949152542373,
+        "labelAlong": 0.5,
+        "layout3d": "sphere",
+        "nodeColor": "",
+        "nodeLabelSize": 24,
+        "nodeScale": 0.28644067796610173,
+        "panePos": {
+        },
+        "positions": {
+        },
+        "showAxes": false,
+        "showEdgeLabels": true,
+        "showGrid": true,
+        "stateColors": {
+        },
+        "tokenScale": 1,
+        "tokenStyle": "dot"
+    },
+    "window": {
+        "height": 1032,
+        "width": 1920,
+        "x": 1920,
+        "y": 0
+    }
+}

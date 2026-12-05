@@ -1,7 +1,10 @@
 # scripts — build cleanup
 
-Scripts for removing all build output under `Automata` (the parent repo **and**
-every submodule: currently `fsm_cpp`).
+Scripts for removing all build output under `Automata` (the monorepo root **and**
+every project it contains: `fsm_studio`, `pda_studio`, `ui_repo`, …). They scan the
+whole tree generically, so any project added later is cleaned automatically —
+including each app's `build/`, `build-release/`, Qt Creator `build-*` kits and
+Visual Studio `.vs/` + `x64/` output.
 
 Two equivalent versions are provided — use whichever matches your shell:
 
@@ -85,8 +88,8 @@ cd d:\Automata
 
 - Both scripts are safe to run when there is nothing to clean — they simply
   report `Nothing to clean`.
-- Because the subproject(s) are git submodules, running either script cleans
-  build output across all of them in one pass.
+- The projects (`fsm_studio`, `pda_studio`, `ui_repo`) are plain folders in this
+  monorepo, so one pass cleans build output across all of them.
 - After `--deep`, restore dependencies by re-running the vcpkg manifest install
   (or just rebuild — CMake/MSBuild with the vcpkg toolchain restores
   `vcpkg_installed/` automatically).

@@ -1,0 +1,11 @@
+{
+    "states": "q",
+    "input": "(, )",
+    "stack": "Z, P",
+    "transitions": "q, (, Z -> q, P Z\nq, (, P -> q, P P\nq, ), P -> q\nq, e, Z -> q",
+    "initial": "q",
+    "initialStack": "Z",
+    "accept": "",
+    "acceptMode": 1,
+    "ui": { "dark": true }
+}

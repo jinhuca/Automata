@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "coin, push",
+        "states": "Locked, Unlocked",
+        "transitions": "Locked, push, Locked\nLocked, coin, Unlocked\nUnlocked, coin, Unlocked\nUnlocked, push, Locked",
+        "initial": "Locked",
+        "accept": "Unlocked",
+        "actions": "Locked : engage barrier : \nUnlocked : release barrier : "
+    },
+    "run": {
+        "stepInterval": 800,
+        "word": "coin push coin"
+    }
+}

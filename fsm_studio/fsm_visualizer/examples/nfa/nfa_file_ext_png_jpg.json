@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "a, dot, p, n, g, j",
+        "states": "q0, d1, p1, p2, j1, j2, acc",
+        "transitions": "q0, a, q0\nq0, dot, q0\nq0, p, q0\nq0, n, q0\nq0, g, q0\nq0, j, q0\nq0, dot, d1\nd1, p, p1\np1, n, p2\np2, g, acc\nd1, j, j1\nj1, p, j2\nj2, g, acc",
+        "initial": "q0",
+        "accept": "acc",
+        "actions": ""
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "a a dot p n g"
+    }
+}

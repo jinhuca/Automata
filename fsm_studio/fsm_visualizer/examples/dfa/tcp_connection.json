@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "connect, synack, close, finack, timeout",
+        "states": "Closed, SynSent, Established, FinWait, TimeWait",
+        "transitions": "Closed, connect, SynSent\nSynSent, synack, Established\nEstablished, close, FinWait\nFinWait, finack, TimeWait\nTimeWait, timeout, Closed",
+        "initial": "Closed",
+        "accept": "Established",
+        "actions": "SynSent : send SYN : \nEstablished : open socket : close socket\nTimeWait : wait 2·MSL : "
+    },
+    "run": {
+        "stepInterval": 900,
+        "word": "connect synack close finack timeout"
+    }
+}

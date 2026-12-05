@@ -1,0 +1,309 @@
+{
+    "definition": {
+        "accept": "Z, 4",
+        "actions": "",
+        "initial": "A",
+        "states": "A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, 1, 2, 3, 4",
+        "symbols": "a, b, c, d",
+        "transitions": "A, a, B\nA, b, H\nA, c, N\nA, d, T\nB, a, C\nB, b, I\nB, c, O\nB, d, U\nC, a, D\nC, b, J\nC, c, P\nC, d, V\nD, a, E\nD, b, K\nD, c, Q\nD, d, W\nE, a, F\nE, b, L\nE, c, R\nE, d, X\nF, a, G\nF, b, M\nF, c, S\nF, d, Y\nG, a, H\nG, b, N\nG, c, T\nG, d, Z\nH, a, I\nH, b, O\nH, c, U\nH, d, 1\nI, a, J\nI, b, P\nI, c, V\nI, d, 2\nJ, a, K\nJ, b, Q\nJ, c, W\nJ, d, 3\nK, a, L\nK, b, R\nK, c, X\nK, d, 4\nL, a, M\nL, b, S\nL, c, Y\nL, d, A\nM, a, N\nM, b, T\nM, c, Z\nM, d, B\nN, a, O\nN, b, U\nN, c, 1\nN, d, C\nO, a, P\nO, b, V\nO, c, 2\nO, d, D\nP, a, Q\nP, b, W\nP, c, 3\nP, d, E\nQ, a, R\nQ, b, X\nQ, c, 4\nQ, d, F\nR, a, S\nR, b, Y\nR, c, A\nR, d, G\nS, a, T\nS, b, Z\nS, c, B\nS, d, H\nT, a, U\nT, b, 1\nT, c, C\nT, d, I\nU, a, V\nU, b, 2\nU, c, D\nU, d, J\nV, a, W\nV, b, 3\nV, c, E\nV, d, K\nW, a, X\nW, b, 4\nW, c, F\nW, d, L\nX, a, Y\nX, b, A\nX, c, G\nX, d, M\nY, a, Z\nY, b, B\nY, c, H\nY, d, N\nZ, a, 1\nZ, b, C\nZ, c, I\nZ, d, O\n1, a, 2\n1, b, D\n1, c, J\n1, d, P\n2, a, 3\n2, b, E\n2, c, K\n2, d, Q\n3, a, 4\n3, b, F\n3, c, L\n3, d, R\n4, a, A\n4, b, G\n4, c, M\n4, d, S"
+    },
+    "run": {
+        "stepInterval": 500,
+        "word": "a b c d a b c d a b c d a b c d a b c d a b c d a b c d d"
+    },
+    "ui": {
+        "accent": "#00000000",
+        "locked": false,
+        "themeName": "dark",
+        "use3D": true
+    },
+    "version": 1,
+    "view": {
+        "acceptColor": "#15803d",
+        "actionAngle": {
+            "Charging": 0.2562943937493469
+        },
+        "allStateScale": 1,
+        "currentColor": "#f59e0b",
+        "curvature": 48,
+        "edgeAnchor": {
+            "J\u001fb\u001fQ": {
+                "ta": -1.349197350965665
+            }
+        },
+        "edgeBend": {
+        },
+        "edgeColorOv": "",
+        "edgeSelf": {
+        },
+        "edgeStyle": "curved",
+        "initialColor": "#15803d",
+        "labelColor": "",
+        "nodeColor": "",
+        "nodes": [
+            {
+                "name": "A",
+                "pinned": true,
+                "x": 135,
+                "y": 129
+            },
+            {
+                "name": "B",
+                "pinned": true,
+                "x": 305,
+                "y": 129
+            },
+            {
+                "name": "C",
+                "pinned": true,
+                "x": 475,
+                "y": 129
+            },
+            {
+                "name": "D",
+                "pinned": true,
+                "x": 645,
+                "y": 129
+            },
+            {
+                "name": "E",
+                "pinned": true,
+                "x": 814,
+                "y": 129
+            },
+            {
+                "name": "F",
+                "pinned": true,
+                "x": 984,
+                "y": 129
+            },
+            {
+                "name": "G",
+                "pinned": true,
+                "x": 1154,
+                "y": 129
+            },
+            {
+                "name": "H",
+                "pinned": true,
+                "x": 1324,
+                "y": 129
+            },
+            {
+                "name": "I",
+                "pinned": true,
+                "x": 135,
+                "y": 306
+            },
+            {
+                "name": "J",
+                "pinned": true,
+                "x": 305,
+                "y": 306
+            },
+            {
+                "name": "K",
+                "pinned": true,
+                "x": 475,
+                "y": 306
+            },
+            {
+                "name": "L",
+                "pinned": true,
+                "x": 645,
+                "y": 306
+            },
+            {
+                "name": "M",
+                "pinned": true,
+                "x": 814,
+                "y": 306
+            },
+            {
+                "name": "N",
+                "pinned": true,
+                "x": 984,
+                "y": 306
+            },
+            {
+                "name": "O",
+                "pinned": true,
+                "x": 1154,
+                "y": 306
+            },
+            {
+                "name": "P",
+                "pinned": true,
+                "x": 1324,
+                "y": 306
+            },
+            {
+                "name": "Q",
+                "pinned": true,
+                "x": 135,
+                "y": 484
+            },
+            {
+                "name": "R",
+                "pinned": true,
+                "x": 305,
+                "y": 484
+            },
+            {
+                "name": "S",
+                "pinned": true,
+                "x": 475,
+                "y": 484
+            },
+            {
+                "name": "T",
+                "pinned": true,
+                "x": 645,
+                "y": 484
+            },
+            {
+                "name": "U",
+                "pinned": true,
+                "x": 814,
+                "y": 484
+            },
+            {
+                "name": "V",
+                "pinned": true,
+                "x": 984,
+                "y": 484
+            },
+            {
+                "name": "W",
+                "pinned": true,
+                "x": 1154,
+                "y": 484
+            },
+            {
+                "name": "X",
+                "pinned": true,
+                "x": 1324,
+                "y": 484
+            },
+            {
+                "name": "Y",
+                "pinned": true,
+                "x": 305,
+                "y": 661
+            },
+            {
+                "name": "Z",
+                "pinned": true,
+                "x": 475,
+                "y": 661
+            },
+            {
+                "name": "1",
+                "pinned": true,
+                "x": 645,
+                "y": 661
+            },
+            {
+                "name": "2",
+                "pinned": true,
+                "x": 814,
+                "y": 661
+            },
+            {
+                "name": "3",
+                "pinned": true,
+                "x": 984,
+                "y": 661
+            },
+            {
+                "name": "4",
+                "pinned": true,
+                "x": 1154,
+                "y": 661
+            }
+        ],
+        "showActions": false,
+        "showGrid": true,
+        "startAngle": {
+        },
+        "stateColors": {
+        },
+        "stateSizes": {
+        },
+        "tokenColor": "#2563eb",
+        "tokenScale": 1,
+        "tokenStyle": "comet"
+    },
+    "view3d": {
+        "arrowScale": 0.3,
+        "camOrigin": [
+            -5.935150623321533,
+            -20.000001907348633,
+            -28.397157669067383
+        ],
+        "camPos": [
+            0,
+            165.11093139648438,
+            408.6639099121094
+        ],
+        "camRot": [
+            -22,
+            0,
+            0
+        ],
+        "curvature": 0.32241379310344825,
+        "edgeColor": "",
+        "edgeColors": {
+        },
+        "edgeCtrl": {
+        },
+        "edgeHead": {
+        },
+        "edgeLabelColor": "",
+        "edgeLabelSize": 11,
+        "edgeScale": 0.159375,
+        "edgeStyle": "curved",
+        "edgeTail": {
+        },
+        "labelAlong": 0.20037453183520595,
+        "nodeColor": "",
+        "nodeLabelSize": 10,
+        "nodeScale": 0.2,
+        "panePos": {
+            "sel3d": {
+                "x": 1261,
+                "y": 62
+            }
+        },
+        "positions": {
+            "I": [
+                -157.8947296142578,
+                0,
+                64.69146728515625
+            ],
+            "U": [
+                -195.99288940429688,
+                0,
+                465.7897033691406
+            ],
+            "X": [
+                241.94549560546875,
+                0,
+                -131.91468811035156
+            ]
+        },
+        "showAxes": false,
+        "showEdgeLabels": false,
+        "showGrid": true,
+        "stateColors": {
+        },
+        "tokenScale": 0.159375,
+        "tokenStyle": "chevron"
+    },
+    "window": {
+        "height": 1032,
+        "width": 1920,
+        "x": 0,
+        "y": 0
+    }
+}

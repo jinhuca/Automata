@@ -1,6 +1,6 @@
 # ============================================================
 # Automata — parent repo .gitignore
-# Subproject(s) (fsm_cpp) are git submodules and carry their own
+# Subprojects (fsm_studio, pda_studio) are tracked here directly and carry their own
 # .gitignore for build output. The entries below also apply to any
 # stray artifacts at this level.
 # ============================================================

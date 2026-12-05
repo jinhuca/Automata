@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "1, 2, 3, 4",
+        "states": "Start, G1, G2, G3, Unlocked",
+        "transitions": "Start, 1, G1\nG1, 2, G2\nG2, 3, G3\nG3, 4, Unlocked",
+        "initial": "Start",
+        "accept": "Unlocked",
+        "actions": "Unlocked : open door : "
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "1 2 3 4"
+    }
+}

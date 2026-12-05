@@ -1,0 +1,408 @@
+{
+    "definition": {
+        "accept": "A, Z, x",
+        "actions": "",
+        "initial": "A",
+        "states": "A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x",
+        "symbols": "0, 1, 2, 3, 4",
+        "transitions": "A, 0, B\nA, 1, H\nA, 2, Z\nA, 3, r\nA, 4, x\nB, 0, C\nB, 1, I\nB, 2, a\nB, 3, s\nB, 4, A\nC, 0, D\nC, 1, J\nC, 2, b\nC, 3, t\nC, 4, B\nD, 0, E\nD, 1, K\nD, 2, c\nD, 3, u\nD, 4, C\nE, 0, F\nE, 1, L\nE, 2, d\nE, 3, v\nE, 4, D\nF, 0, G\nF, 1, M\nF, 2, e\nF, 3, w\nF, 4, E\nG, 0, H\nG, 1, N\nG, 2, f\nG, 3, x\nG, 4, F\nH, 0, I\nH, 1, O\nH, 2, g\nH, 3, A\nH, 4, G\nI, 0, J\nI, 1, P\nI, 2, h\nI, 3, B\nI, 4, H\nJ, 0, K\nJ, 1, Q\nJ, 2, i\nJ, 3, C\nJ, 4, I\nK, 0, L\nK, 1, R\nK, 2, j\nK, 3, D\nK, 4, J\nL, 0, M\nL, 1, S\nL, 2, k\nL, 3, E\nL, 4, K\nM, 0, N\nM, 1, T\nM, 2, l\nM, 3, F\nM, 4, L\nN, 0, O\nN, 1, U\nN, 2, m\nN, 3, G\nN, 4, M\nO, 0, P\nO, 1, V\nO, 2, n\nO, 3, H\nO, 4, N\nP, 0, Q\nP, 1, W\nP, 2, o\nP, 3, I\nP, 4, O\nQ, 0, R\nQ, 1, X\nQ, 2, p\nQ, 3, J\nQ, 4, P\nR, 0, S\nR, 1, Y\nR, 2, q\nR, 3, K\nR, 4, Q\nS, 0, T\nS, 1, Z\nS, 2, r\nS, 3, L\nS, 4, R\nT, 0, U\nT, 1, a\nT, 2, s\nT, 3, M\nT, 4, S\nU, 0, V\nU, 1, b\nU, 2, t\nU, 3, N\nU, 4, T\nV, 0, W\nV, 1, c\nV, 2, u\nV, 3, O\nV, 4, U\nW, 0, X\nW, 1, d\nW, 2, v\nW, 3, P\nW, 4, V\nX, 0, Y\nX, 1, e\nX, 2, w\nX, 3, Q\nX, 4, W\nY, 0, Z\nY, 1, f\nY, 2, x\nY, 3, R\nY, 4, X\nZ, 0, a\nZ, 1, g\nZ, 2, A\nZ, 3, S\nZ, 4, Y\na, 0, b\na, 1, h\na, 2, B\na, 3, T\na, 4, Z\nb, 0, c\nb, 1, i\nb, 2, C\nb, 3, U\nb, 4, a\nc, 0, d\nc, 1, j\nc, 2, D\nc, 3, V\nc, 4, b\nd, 0, e\nd, 1, k\nd, 2, E\nd, 3, W\nd, 4, c\ne, 0, f\ne, 1, l\ne, 2, F\ne, 3, X\ne, 4, d\nf, 0, g\nf, 1, m\nf, 2, G\nf, 3, Y\nf, 4, e\ng, 0, h\ng, 1, n\ng, 2, H\ng, 3, Z\ng, 4, f\nh, 0, i\nh, 1, o\nh, 2, I\nh, 3, a\nh, 4, g\ni, 0, j\ni, 1, p\ni, 2, J\ni, 3, b\ni, 4, h\nj, 0, k\nj, 1, q\nj, 2, K\nj, 3, c\nj, 4, i\nk, 0, l\nk, 1, r\nk, 2, L\nk, 3, d\nk, 4, j\nl, 0, m\nl, 1, s\nl, 2, M\nl, 3, e\nl, 4, k\nm, 0, n\nm, 1, t\nm, 2, N\nm, 3, f\nm, 4, l\nn, 0, o\nn, 1, u\nn, 2, O\nn, 3, g\nn, 4, m\no, 0, p\no, 1, v\no, 2, P\no, 3, h\no, 4, n\np, 0, q\np, 1, w\np, 2, Q\np, 3, i\np, 4, o\nq, 0, r\nq, 1, x\nq, 2, R\nq, 3, j\nq, 4, p\nr, 0, s\nr, 1, A\nr, 2, S\nr, 3, k\nr, 4, q\ns, 0, t\ns, 1, B\ns, 2, T\ns, 3, l\ns, 4, r\nt, 0, u\nt, 1, C\nt, 2, U\nt, 3, m\nt, 4, s\nu, 0, v\nu, 1, D\nu, 2, V\nu, 3, n\nu, 4, t\nv, 0, w\nv, 1, E\nv, 2, W\nv, 3, o\nv, 4, u\nw, 0, x\nw, 1, F\nw, 2, X\nw, 3, p\nw, 4, v\nx, 0, A\nx, 1, G\nx, 2, Y\nx, 3, q\nx, 4, w"
+    },
+    "run": {
+        "stepInterval": 1256,
+        "word": "0 1 2 3 4 1 2 3 4 0 2 3 4 0 1 3 4 0 1 2 4 0 1 2 3 0 1 2 3 4 1 2 3 4 0 2 3 4 0 1"
+    },
+    "ui": {
+        "accent": "#00000000",
+        "locked": false,
+        "themeName": "dark",
+        "use3D": true
+    },
+    "version": 1,
+    "view": {
+        "acceptColor": "#15803d",
+        "actionAngle": {
+            "Charging": 0.2562943937493469
+        },
+        "allStateScale": 1,
+        "currentColor": "#f59e0b",
+        "curvature": 41,
+        "edgeAnchor": {
+        },
+        "edgeBend": {
+        },
+        "edgeColorOv": "",
+        "edgeSelf": {
+        },
+        "edgeStyle": "curved",
+        "initialColor": "#15803d",
+        "labelColor": "",
+        "nodeColor": "",
+        "nodes": [
+            {
+                "name": "A",
+                "pinned": true,
+                "x": 80,
+                "y": 80
+            },
+            {
+                "name": "B",
+                "pinned": true,
+                "x": 254,
+                "y": 111
+            },
+            {
+                "name": "C",
+                "pinned": true,
+                "x": 390,
+                "y": 111
+            },
+            {
+                "name": "D",
+                "pinned": true,
+                "x": 526,
+                "y": 111
+            },
+            {
+                "name": "E",
+                "pinned": true,
+                "x": 662,
+                "y": 111
+            },
+            {
+                "name": "F",
+                "pinned": true,
+                "x": 797,
+                "y": 111
+            },
+            {
+                "name": "G",
+                "pinned": true,
+                "x": 933,
+                "y": 111
+            },
+            {
+                "name": "H",
+                "pinned": true,
+                "x": 1069,
+                "y": 111
+            },
+            {
+                "name": "I",
+                "pinned": true,
+                "x": 1205,
+                "y": 111
+            },
+            {
+                "name": "J",
+                "pinned": true,
+                "x": 1341,
+                "y": 111
+            },
+            {
+                "name": "K",
+                "pinned": true,
+                "x": 118,
+                "y": 253
+            },
+            {
+                "name": "L",
+                "pinned": true,
+                "x": 254,
+                "y": 253
+            },
+            {
+                "name": "M",
+                "pinned": true,
+                "x": 390,
+                "y": 253
+            },
+            {
+                "name": "N",
+                "pinned": true,
+                "x": 526,
+                "y": 253
+            },
+            {
+                "name": "O",
+                "pinned": true,
+                "x": 662,
+                "y": 253
+            },
+            {
+                "name": "P",
+                "pinned": true,
+                "x": 797,
+                "y": 253
+            },
+            {
+                "name": "Q",
+                "pinned": true,
+                "x": 933,
+                "y": 253
+            },
+            {
+                "name": "R",
+                "pinned": true,
+                "x": 1069,
+                "y": 253
+            },
+            {
+                "name": "S",
+                "pinned": true,
+                "x": 1205,
+                "y": 253
+            },
+            {
+                "name": "T",
+                "pinned": true,
+                "x": 1341,
+                "y": 253
+            },
+            {
+                "name": "U",
+                "pinned": true,
+                "x": 118,
+                "y": 395
+            },
+            {
+                "name": "V",
+                "pinned": true,
+                "x": 254,
+                "y": 395
+            },
+            {
+                "name": "W",
+                "pinned": true,
+                "x": 390,
+                "y": 395
+            },
+            {
+                "name": "X",
+                "pinned": true,
+                "x": 526,
+                "y": 395
+            },
+            {
+                "name": "Y",
+                "pinned": true,
+                "x": 662,
+                "y": 395
+            },
+            {
+                "name": "Z",
+                "pinned": true,
+                "x": 797,
+                "y": 395
+            },
+            {
+                "name": "a",
+                "pinned": true,
+                "x": 933,
+                "y": 395
+            },
+            {
+                "name": "b",
+                "pinned": true,
+                "x": 1069,
+                "y": 395
+            },
+            {
+                "name": "c",
+                "pinned": true,
+                "x": 1205,
+                "y": 395
+            },
+            {
+                "name": "d",
+                "pinned": true,
+                "x": 1341,
+                "y": 395
+            },
+            {
+                "name": "e",
+                "pinned": true,
+                "x": 118,
+                "y": 537
+            },
+            {
+                "name": "f",
+                "pinned": true,
+                "x": 254,
+                "y": 537
+            },
+            {
+                "name": "g",
+                "pinned": true,
+                "x": 390,
+                "y": 537
+            },
+            {
+                "name": "h",
+                "pinned": true,
+                "x": 526,
+                "y": 537
+            },
+            {
+                "name": "i",
+                "pinned": true,
+                "x": 662,
+                "y": 537
+            },
+            {
+                "name": "j",
+                "pinned": true,
+                "x": 797,
+                "y": 537
+            },
+            {
+                "name": "k",
+                "pinned": true,
+                "x": 933,
+                "y": 537
+            },
+            {
+                "name": "l",
+                "pinned": true,
+                "x": 1069,
+                "y": 537
+            },
+            {
+                "name": "m",
+                "pinned": true,
+                "x": 1205,
+                "y": 537
+            },
+            {
+                "name": "n",
+                "pinned": true,
+                "x": 1341,
+                "y": 537
+            },
+            {
+                "name": "o",
+                "pinned": true,
+                "x": 118,
+                "y": 679
+            },
+            {
+                "name": "p",
+                "pinned": true,
+                "x": 254,
+                "y": 679
+            },
+            {
+                "name": "q",
+                "pinned": true,
+                "x": 390,
+                "y": 679
+            },
+            {
+                "name": "r",
+                "pinned": true,
+                "x": 526,
+                "y": 679
+            },
+            {
+                "name": "s",
+                "pinned": true,
+                "x": 662,
+                "y": 679
+            },
+            {
+                "name": "t",
+                "pinned": true,
+                "x": 797,
+                "y": 679
+            },
+            {
+                "name": "u",
+                "pinned": true,
+                "x": 933,
+                "y": 679
+            },
+            {
+                "name": "v",
+                "pinned": true,
+                "x": 1069,
+                "y": 679
+            },
+            {
+                "name": "w",
+                "pinned": true,
+                "x": 1205,
+                "y": 679
+            },
+            {
+                "name": "x",
+                "pinned": true,
+                "x": 1341,
+                "y": 679
+            }
+        ],
+        "showActions": true,
+        "showGrid": true,
+        "startAngle": {
+            "A": -2.4552601704961012
+        },
+        "stateColors": {
+        },
+        "stateSizes": {
+        },
+        "tokenColor": "#f59e0b",
+        "tokenScale": 1.173728813559322,
+        "tokenStyle": "comet"
+    },
+    "view3d": {
+        "arrowScale": 0.3,
+        "camOrigin": [
+            -4.799999713897705,
+            -7.199999809265137,
+            -50.39999771118164
+        ],
+        "camPos": [
+            0,
+            219.23678588867188,
+            607.7456665039062
+        ],
+        "camRot": [
+            -22,
+            0,
+            0
+        ],
+        "curvature": 0.32241379310344825,
+        "edgeColor": "",
+        "edgeColors": {
+        },
+        "edgeCtrl": {
+        },
+        "edgeHead": {
+        },
+        "edgeLabelColor": "",
+        "edgeLabelSize": 11,
+        "edgeScale": 0.159375,
+        "edgeStyle": "curved",
+        "edgeTail": {
+        },
+        "labelAlong": 0.20037453183520595,
+        "nodeColor": "",
+        "nodeLabelSize": 10,
+        "nodeScale": 0.2,
+        "panePos": {
+        },
+        "positions": {
+        },
+        "showAxes": false,
+        "showEdgeLabels": false,
+        "showGrid": true,
+        "stateColors": {
+        },
+        "tokenScale": 0.159375,
+        "tokenStyle": "chevron"
+    },
+    "window": {
+        "height": 1032,
+        "width": 1920,
+        "x": -1008,
+        "y": -2160
+    }
+}
