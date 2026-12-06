@@ -26,6 +26,8 @@ qt_add_executable(appPdaStudio
     PdaDefinition.h
     PdaMachine.cpp
     PdaMachine.h
+    WinWindowChrome.cpp
+    WinWindowChrome.h
 )
 
 # GUI app: link as a Windows GUI subsystem executable so no console window opens.
@@ -93,6 +95,9 @@ target_include_directories(appPdaStudio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/pda
 )
 target_link_libraries(appPdaStudio PRIVATE Qt6::Quick Qt6::QuickControls2 UiKit UiKitplugin)
+if (WIN32)
+    target_link_libraries(appPdaStudio PRIVATE user32)   # native window styles for Aero Snap (WinWindowChrome)
+endif()
 
 target_compile_definitions(appPdaStudio PRIVATE APP_VERSION="${PROJECT_VERSION}")
 

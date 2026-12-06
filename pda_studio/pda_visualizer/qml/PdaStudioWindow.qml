@@ -61,18 +61,35 @@ ApplicationWindow {
         swin.x = p.virtualX + Math.round((p.width - swin.width) / 2)
         swin.y = p.virtualY + Math.round((p.height - swin.height) / 2)
     }
-    onVisibleChanged: if (visible) Qt.callLater(clampToScreen)
+    onVisibleChanged: if (visible) {
+        Qt.callLater(clampToScreen)
+        // Restore native Aero Snap / Win+Arrow for this frameless window (Windows
+        // only; no-op elsewhere). Deferred so the native handle exists and Qt has
+        // finished applying its own window flags for this show.
+        Qt.callLater(function () { WindowChrome.enableSnap(swin) })
+    }
+
+    // True maximized state, kept in sync even after a NATIVE maximize/restore
+    // (Win+Up, drag-to-top, Aero Snap) — frameless windows don't report
+    // Window.Maximized reliably, so WindowChrome signals it. Windows only.
+    property bool _maxed: false
+    Connections {
+        target: WindowChrome
+        function onMaximizedChanged(window, maximized) {
+            if (window === swin) swin._maxed = maximized
+        }
+    }
 
     header: TitleBar {
         id: bar
         title: swin.title
         page: swin.pageId
         dark: swin.dark
-        maximized: swin.visibility === Window.Maximized
+        maximized: swin._maxed
         onMoveRequested: swin.startSystemMove()
         onResizeRequested: (edges) => swin.startSystemResize(edges)
         onMinimizeRequested: swin.showMinimized()
-        onMaximizeToggled: swin.visibility === Window.Maximized ? swin.showNormal() : swin.showMaximized()
+        onMaximizeToggled: swin._maxed ? swin.showNormal() : swin.showMaximized()
         onCloseRequested: swin.close()
         onHomeRequested: swin.homeRequested()
         onThemeToggled: (checked) => swin.themeToggled(checked)

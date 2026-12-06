@@ -37,6 +37,8 @@ qt_add_executable(appFsmStudio
     FsmConvert.h
     LineHighlighter.cpp
     LineHighlighter.h
+    WinWindowChrome.cpp
+    WinWindowChrome.h
 )
 
 # GUI app: link as a Windows GUI subsystem executable so no console window
@@ -151,6 +153,9 @@ target_include_directories(appFsmStudio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/fsm
 )
 target_link_libraries(appFsmStudio PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Quick3D Qt6::Widgets UiKit UiKitplugin)
+if (WIN32)
+    target_link_libraries(appFsmStudio PRIVATE user32)   # native window styles for Aero Snap (WinWindowChrome)
+endif()
 
 # App version = Major.Minor.Patch.Build (matches graph_algo). Major.Minor.Patch is
 # single-sourced from project(... VERSION ...); Build is an auto number = the git

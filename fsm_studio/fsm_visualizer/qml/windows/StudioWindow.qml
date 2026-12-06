@@ -64,6 +64,15 @@ ApplicationWindow {
         if (swin._maxed) { swin.showNormal(); swin._maxed = false }
         else { swin.showMaximized(); swin._maxed = true }
     }
+    // Keep _maxed in sync with the true window state, so the title bar's maximize
+    // button is correct even after a NATIVE maximize/restore (Win+Up, drag-to-top,
+    // Aero Snap) — see WindowChrome. Windows only; harmless elsewhere.
+    Connections {
+        target: WindowChrome
+        function onMaximizedChanged(window, maximized) {
+            if (window === swin) swin._maxed = maximized
+        }
+    }
 
     // Rescue the window onto a visible monitor whenever it is shown. A restored
     // geometry can land off every currently-connected screen (a monitor that was
@@ -91,7 +100,13 @@ ApplicationWindow {
         swin.x = p.virtualX + Math.round((p.width - swin.width) / 2)
         swin.y = p.virtualY + Math.round((p.height - swin.height) / 2)
     }
-    onVisibleChanged: if (visible) Qt.callLater(clampToScreen)
+    onVisibleChanged: if (visible) {
+        Qt.callLater(clampToScreen)
+        // Restore native Aero Snap / Win+Arrow for this frameless window (Windows
+        // only; no-op elsewhere). Deferred so the native handle exists and Qt has
+        // finished applying its own window flags for this show.
+        Qt.callLater(function () { WindowChrome.enableSnap(swin) })
+    }
 
     header: TitleBar {
         id: bar
