@@ -75,6 +75,17 @@ StudioWindow {
     // window (MS Word-style) instead of spawning another empty one.
     function isBlank() { return vwin.currentFile.length === 0 && !vwin.modified }
 
+    // Append a symbol to the run word and advance onto it. Used by the Log pane's
+    // Steps chips (the run word lives in `graph`, the single source of truth); mirrors
+    // the former canvas Steps palette's appendRunToken.
+    function appendRunToken(sym) {
+        if (!ctl) return
+        var w = graph.runWord.trim()
+        graph.runWord = (w.length ? w + " " : "") + sym
+        ctl.loadWord(graph.runWord)
+        ctl.seek(ctl.runLen)
+    }
+
     FsmViewModel { id: ctl }
 
     // Neutral place to park keyboard focus. Clicking an empty area of the Build

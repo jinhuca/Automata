@@ -360,7 +360,7 @@ Item {
                                     Layout.fillWidth: true
                                     // full line before a block; half line between two bullets.
                                     Layout.topMargin: index === 0 ? 0
-                                        : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
+                                                                  : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
                                     text: modelData.text
                                     textFormat: TextEdit.MarkdownText
                                     wrapMode: TextEdit.WordWrap

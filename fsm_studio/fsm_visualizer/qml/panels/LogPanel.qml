@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,7 +14,40 @@ import UiKit
 Item {
     id: root
     property var ctl       // FsmViewModel
-    property var win       // VisualizerWindow (unused for now; kept for symmetry)
+    property var win       // VisualizerWindow (used by the Steps chips -> appendRunToken)
+
+    // Persist the user-dragged proportions of the Run Trace / Activity / Steps
+    // sections across sessions (same "panels" group the window's other splits use).
+    Settings {
+        id: logLayout
+        category: "panels"
+        property var logSplit
+    }
+
+    // Uniform width for every Steps chip: symbol names are unbounded (and the alias
+    // mechanism can make them longer still), so size all chips to the widest symbol
+    // but clamp to a cap — longer labels then elide ("CatheterDisconnected" ->
+    // "CatheterDisc…"). Re-evaluates when the alphabet changes.
+    TextMetrics { id: chipMetrics; font.pixelSize: 13 }
+    // Updated imperatively (not a reactive binding): the measurement both writes
+    // chipMetrics.text and reads chipMetrics.advanceWidth, which as a binding is a
+    // self-dependency (binding loop). Recomputed when the alphabet changes instead.
+    property int stepChipW: 96
+    function _recomputeChipW() {
+        var syms = root.ctl ? root.ctl.symbols : []
+        var w = 0
+        for (var i = 0; i < syms.length; i++) {
+            chipMetrics.text = "" + syms[i]
+            if (chipMetrics.advanceWidth > w) w = chipMetrics.advanceWidth
+        }
+        root.stepChipW = Math.min(110, Math.max(56, Math.ceil(w) + 22))   // + padding + slack (narrowed)
+    }
+    Connections {
+        target: root.ctl
+        ignoreUnknownSignals: true
+        function onDefinitionChanged() { root._recomputeChipW() }   // symbols change here
+    }
+    Component.onCompleted: root._recomputeChipW()
 
     function fmtSet(a) { return (a && a.length === 1) ? a[0] : "{" + (a ? a.join(",") : "") + "}" }
     function pad(n, w) { var s = "" + n; while (s.length < w) s = "0" + s; return s }
@@ -75,11 +109,33 @@ Item {
         onClicked: if (root.ctl && area) root.ctl.copyToClipboard(area.getText(0, area.length))
     }
 
-    // Run Trace (top) and Activity (bottom) share the tab via a draggable divider.
+    // A single Steps chip: one input symbol. Enabled only when it's a valid next
+    // step (machine built, not auto-playing, symbol currently available); clicking
+    // appends it to the run word and advances onto it. Mirrors the old canvas Steps
+    // palette, now docked in this pane.
+    component StepBtn: UiButton {
+        property string sym: ""
+        text: sym
+        implicitHeight: 28
+        width: root.stepChipW            // uniform across all chips; a long label elides
+        leftPadding: 12; rightPadding: 12
+        font.pixelSize: 13
+        enabled: !!root.ctl && root.ctl.built && !root.ctl.running
+                 && root.ctl.available.indexOf(sym) >= 0
+        onClicked: if (root.win) root.win.appendRunToken(sym)
+        // Show the full (untruncated) name on hover, since long labels are elided.
+        ToolTip.visible: hovered; ToolTip.text: sym + "  ·  append to the run word"
+    }
+
+    // Run Trace / Activity / Steps share the tab via draggable dividers; the user's
+    // dragged sizes are saved and restored (see logLayout above).
     SplitView {
+        id: logSplit
         anchors.fill: parent
         anchors.margins: 8
         orientation: Qt.Vertical
+        Component.onCompleted: if (logLayout.logSplit !== undefined) restoreState(logLayout.logSplit)
+        onResizingChanged: if (!resizing) logLayout.logSplit = saveState()
 
         // Themed grab bar between the two regions.
         handle: Rectangle {
@@ -162,35 +218,90 @@ Item {
 
         // ===== Activity region (tagged event log) =====
         ColumnLayout {
-            SplitView.preferredHeight: Math.round(root.height * 0.28)
+            // Plain initial size (NOT bound to root.height): a live binding here would
+            // re-fire on layout and overwrite the user's restored split sizes.
+            SplitView.preferredHeight: 200
             SplitView.minimumHeight: 48
-            spacing: 4
+            spacing: 6
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: "Activity"; color: Theme.textMuted; font.pixelSize: 11; font.bold: true }
+                // Same title font as Run Trace / Steps.
+                Label { text: "Activity"; color: Theme.textPrimary; font.bold: true; font.pixelSize: 13 }
                 Item { Layout.fillWidth: true }
                 CopyBtn { area: activityArea }
             }
-            Flickable {
-                id: activityFlick
+            // Same framed box as Run Trace (border + canvas background).
+            Frame {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-                TextArea.flickable: TextArea {
-                    id: activityArea
-                    readOnly: true
-                    selectByMouse: true
-                    text: root.ctl ? root.ctl.log : ""
-                    color: Theme.textMuted; font.family: "Consolas"; font.pixelSize: 11
-                    // Keep each entry on one line; scroll horizontally to read long ones.
-                    wrapMode: TextEdit.NoWrap
-                    background: null
-                    onTextChanged: Qt.callLater(root.followActivityEnd)
+                padding: 2
+                background: Rectangle { color: Theme.canvasBg; border.color: Theme.panelBorder; radius: 6 }
+                Flickable {
+                    id: activityFlick
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                    TextArea.flickable: TextArea {
+                        id: activityArea
+                        readOnly: true
+                        selectByMouse: true
+                        text: root.ctl ? root.ctl.log : ""
+                        color: Theme.textMuted; font.family: "Consolas"; font.pixelSize: 11
+                        // Keep each entry on one line; scroll horizontally to read long ones.
+                        wrapMode: TextEdit.NoWrap
+                        background: null
+                        onTextChanged: Qt.callLater(root.followActivityEnd)
+                    }
+                }
+            }
+        }
+
+        // ===== Steps region (the input alphabet as clickable chips) =====
+        // Moved here from the floating canvas overlay: a scrollable, wrapping grid of
+        // the machine's symbols; click one to append it to the run word.
+        ColumnLayout {
+            // Plain initial size (see Activity): a root.height binding would clobber
+            // the restored split sizes on layout.
+            SplitView.preferredHeight: 150
+            SplitView.minimumHeight: 56
+            spacing: 6
+
+            Label { text: "Steps"; color: Theme.textPrimary; font.bold: true; font.pixelSize: 13 }
+
+            Frame {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                padding: 6
+                background: Rectangle { color: Theme.canvasBg; border.color: Theme.panelBorder; radius: 6 }
+
+                Flickable {
+                    id: stepsFlick
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    contentHeight: stepsFlow.height
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Flow {
+                        id: stepsFlow
+                        width: stepsFlick.width
+                        spacing: 6
+                        Repeater {
+                            model: root.ctl ? root.ctl.symbols : []
+                            delegate: StepBtn { required property string modelData; sym: modelData }
+                        }
+                    }
+                }
+
+                // Empty-state hint (no machine yet).
+                Label {
+                    anchors.centerIn: parent
+                    visible: !(root.ctl && root.ctl.built)
+                    text: "Build a machine to see its input symbols."
+                    color: Theme.textMuted; font.pixelSize: 12; font.italic: true
                 }
             }
         }

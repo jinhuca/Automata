@@ -45,7 +45,7 @@ Item {
         implicitWidth: square ? root.view.btnH : implicitContentWidth + leftPadding + rightPadding
         font.pixelSize: square ? 15 : 13
     }
-    component Sep: ToolDivider { }
+    component Sep: ToolDivider { anchors.verticalCenter: parent.verticalCenter }   // centre in its row
     // Playback-transport button (mirrors graph_algo's RunBar): a PaneBtn with a
     // Segoe Fluent Icons glyph; greys the glyph when disabled.
     component TransportBtn: Item {
@@ -421,66 +421,9 @@ Item {
         }
     }
 
-    // ============================= Steps pane (available symbols) =============================
-    // Buttons WRAP within the canvas width (and the pane scrolls past ~45% height)
-    // so long/many symbols don't overflow a single row; stays compact for small
-    // alphabets via the hidden measuring row. Mirrors Overlay2D.
-    Rectangle {
-        id: stepsPane
-        z: 60; radius: 8; visible: view.ctl && view.ctl.built && view.overlaysVisible
-        color: view.colPaneBg; border.color: view.colPaneBorder; border.width: 1
-        readonly property int pad: 8
-        readonly property int innerMax: Math.max(140, view.width - 24 - 2 * pad)
-        readonly property int flowMaxH: Math.round(view.height * 0.45)
-        width: Math.min(innerMax, stepsMeasure.width) + 2 * pad
-        height: stepsFlick.height + 2 * pad
-        x: view.paneX("steps3d", (view.width - width) / 2); y: view.paneY("steps3d", view.height - height - 12 - view.paneH - 8)
-
-        Flickable {
-            id: stepsFlick
-            x: stepsPane.pad; y: stepsPane.pad
-            width: stepsPane.width - 2 * stepsPane.pad
-            height: Math.min(stepsFlow.height, stepsPane.flowMaxH)
-            contentHeight: stepsFlow.height
-            clip: true
-            interactive: contentHeight > height
-            Flow {
-                id: stepsFlow
-                width: stepsFlick.width
-                spacing: 6
-                // Drag handle + heading flow inline with the buttons (no dedicated row).
-                Grip { pane: stepsPane; name: "steps3d" }
-                Label {
-                    text: "Steps:"; color: view.colLabel
-                    font.pixelSize: 14; font.bold: true
-                    height: view.btnH; verticalAlignment: Text.AlignVCenter
-                }
-                Repeater {
-                    model: view.ctl ? view.ctl.symbols : []
-                    delegate: PaneBtn {
-                        required property string modelData
-                        text: modelData
-                        enabled: view.ctl && view.ctl.built && !view.ctl.running
-                                 && view.ctl.available.indexOf(modelData) >= 0
-                        // Append this symbol to the run word and advance onto it.
-                        onClicked: root.appendRunToken(modelData)
-                        ToolTip.visible: hovered; ToolTip.text: "Append to the run word"
-                    }
-                }
-            }
-        }
-
-        Row {
-            id: stepsMeasure
-            visible: false; spacing: 6
-            Item { width: 16; height: 1 }                               // grip proxy
-            Label { text: "Steps:"; font.pixelSize: 14; font.bold: true }
-            Repeater {
-                model: view.ctl ? view.ctl.symbols : []
-                delegate: PaneBtn { required property string modelData; text: modelData }
-            }
-        }
-    }
+    // (The Steps palette — the input alphabet as clickable chips — moved off the
+    // canvas into the Log pane's "Steps" section; see LogPanel.qml. appendRunToken()
+    // is still the shared append-and-advance entry point, now driven from that pane.)
 
     // ============================= Run pane (bottom-centre) =============================
     Rectangle {
@@ -493,18 +436,32 @@ Item {
         Row {
             id: runRow; anchors.centerIn: parent; spacing: 8
             Grip { pane: runPane; name: "run3d" }
+            // Accept state as a colour dot — green = accepting, dark red = not
+            // (hover for the word). Shown before the state name.
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14; height: 14; radius: 7
+                opacity: (view.ctl && view.ctl.built) ? 1 : 0
+                color: view.visualAccepted ? "#22c55e" : "#b91c1c"
+                border.color: Qt.rgba(0, 0, 0, 0.25); border.width: 1
+                HoverHandler { id: acceptHover }
+                ToolTip.visible: acceptHover.hovered && view.ctl && view.ctl.built
+                ToolTip.text: view.visualAccepted ? "Accepting" : "Not accepting"
+            }
             Text {
                 id: runStatus
                 // invalid = a build was attempted but blocked by a validation error
                 // (strict or fatal), distinct from the neutral "not built yet" state.
                 readonly property bool invalid: view.ctl && !view.ctl.built && view.ctl.error.length > 0
-                width: 150; elide: Text.ElideRight
+                width: 120; elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
                 text: (view.ctl && view.ctl.built)
-                      ? ("Active: " + (view.visualActive.length ? "{" + view.visualActive.join(", ") + "}" : "∅"))
+                      ? (view.visualActive.length ? view.visualActive.join(", ") : "∅")
                       : (invalid ? "Invalid build" : "Not built")
-                // Red matches the Build pane's validation-error accent.
-                color: (view.ctl && view.ctl.built) ? view.colCurrent : (invalid ? "#b91c1c" : view.colMuted)
+                // Active set coloured like the accept dot: green = accepting, red =
+                // not; dark red for an invalid build; muted when not built.
+                color: (view.ctl && view.ctl.built) ? (view.visualAccepted ? "#22c55e" : "#b91c1c")
+                                                     : (invalid ? "#b91c1c" : view.colMuted)
                 font.bold: true; font.pixelSize: 13
                 // Hover the badge to read the blocking error without opening the Build pane.
                 MouseArea {
@@ -513,108 +470,37 @@ Item {
                     ToolTip.text: view.ctl ? view.ctl.error : ""
                 }
             }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                radius: 4; width: 94; height: 22; opacity: (view.ctl && view.ctl.built) ? 1 : 0
-                color: view.visualAccepted ? "#14532d" : "#4c1d1d"
-                Text {
-                    anchors.centerIn: parent
-                    text: view.visualAccepted ? "Accepting" : "Not Accepting"
-                    color: view.visualAccepted ? "#86efac" : "#fca5a5"
-                    font.pixelSize: 11; font.bold: true
-                }
-            }
             Sep {}
-            // The run word as token chips: consumed (dim), current (accent), pending
-            // (outlined). Click a chip to seek there; the × removes it. Type/edit the
-            // word in Build ▸ Run or build it from the Steps palette.
-            Item {
+            // Current-step indicator (single, fixed width): the symbol at the play
+            // cursor. Replaces the scrollable per-token chip list; the run word is
+            // edited in Build ▸ Run (or appended from the Log ▸ Steps pane), so the
+            // separate Clear button is gone too.
+            Rectangle {
+                id: stepIndicator
                 anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: 230; implicitHeight: view.btnH
-                Flickable {
-                    id: chipFlick
-                    anchors.fill: parent
-                    contentWidth: chipRow.width; clip: true
-                    interactive: contentWidth > width
-                    boundsBehavior: Flickable.StopAtBounds
-                    // Keep the highlighted (current) chip in view as playback advances,
-                    // so it never scrolls off the clipped strip's edge.
-                    function ensureVisible(cx, cw) {
-                        var maxX = Math.max(0, contentWidth - width)
-                        var nx = contentX
-                        if (cx < contentX) nx = cx
-                        else if (cx + cw > contentX + width) nx = cx + cw - width
-                        contentX = Math.max(0, Math.min(nx, maxX))
-                    }
-                    Row {
-                        id: chipRow
-                        height: parent.height; spacing: 4
-                        Text {
-                            visible: root.wordTokens().length === 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "add from Steps ↓ or Build ▸ Run"
-                            color: view.colMuted; font.pixelSize: 11; font.italic: true
-                        }
-                        Repeater {
-                            model: root.wordTokens()
-                            delegate: Rectangle {
-                                id: chip
-                                required property string modelData
-                                required property int index
-                                readonly property bool consumed: view.ctl && index < view.ctl.runCursor
-                                readonly property bool current: view.ctl && index === view.ctl.runCursor
-                                // The last chip once the whole word is consumed (cursor == len),
-                                // where nothing is "current" — keeps the end in view while building.
-                                readonly property bool atEnd: view.ctl && view.ctl.runCursor === view.ctl.runLen && index === view.ctl.runLen - 1
-                                onCurrentChanged: if (current) chipFlick.ensureVisible(x, width)
-                                onAtEndChanged: if (atEnd) chipFlick.ensureVisible(x, width)
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: view.btnH - 6; radius: 4
-                                width: chipLabel.implicitWidth + 16 + (chipHover.hovered ? 13 : 0)
-                                color: chip.current ? view.colCurrent
-                                     : chip.consumed ? Qt.rgba(view.colLabel.r, view.colLabel.g, view.colLabel.b, 0.12)
-                                     : "transparent"
-                                border.color: view.colPaneBorder; border.width: 1
-                                HoverHandler { id: chipHover }
-                                Text {
-                                    id: chipLabel
-                                    anchors.left: parent.left; anchors.leftMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: chip.modelData
-                                    color: chip.current ? "#ffffff" : view.colLabel
-                                    font.pixelSize: 12; font.bold: chip.current
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.rightMargin: chipHover.hovered ? 13 : 0
-                                    cursorShape: Qt.PointingHandCursor
-                                    enabled: view.ctl && view.ctl.built
-                                    onClicked: if (view.ctl) view.ctl.seek(chip.index)
-                                    ToolTip.visible: containsMouse; ToolTip.text: "Seek here"
-                                }
-                                Text {
-                                    visible: chipHover.hovered
-                                    anchors.right: parent.right; anchors.rightMargin: 3
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "×"; color: view.colMuted; font.pixelSize: 13
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeRunToken(chip.index) }
-                                }
-                            }
-                        }
-                    }
+                width: 120; height: view.btnH - 6; radius: 4
+                readonly property var toks: root.wordTokens()
+                readonly property int cur: view.ctl ? view.ctl.runCursor : 0
+                readonly property bool active: toks.length > 0 && cur < toks.length
+                readonly property string sym: toks.length === 0 ? "" : (active ? toks[cur] : toks[toks.length - 1])
+                color: "transparent"   // plain label, not a button (no border/fill)
+                Text {
+                    anchors.fill: parent; anchors.margins: 6
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    text: stepIndicator.sym.length ? stepIndicator.sym : "—"
+                    elide: Text.ElideRight
+                    color: stepIndicator.sym.length ? view.colLabel : view.colMuted   // white (theme text)
+                    font.pixelSize: 12; font.bold: stepIndicator.active
                 }
-            }
-            PaneBtn {
-                square: true
-                enabled: root.wordTokens().length > 0
-                onClicked: view.runWordClearRequested()
-                Text { anchors.centerIn: parent; text: "⌫"; font.pixelSize: 15; color: parent.enabled ? view.colLabel : view.colMuted }
-                ToolTip.visible: hovered; ToolTip.text: "Clear the run word (undoable)"
+                HoverHandler { id: stepHover }
+                ToolTip.visible: stepHover.hovered
+                ToolTip.text: stepIndicator.sym.length ? ("Current step: " + stepIndicator.sym)
+                                                       : "No run word — add from Build ▸ Run or Log ▸ Steps"
             }
             Sep {}
             // Playback transport: restart · step back · play/pause · step forward.
             // Play is the primary action: type a word, then press Play to trace it.
-            TransportBtn { glyph: ""; tip: "Restart"; on: view.ctl && view.ctl.built && view.ctl.runLen > 0; onActivated: view.ctl.restart() }
+            TransportBtn { glyph: ""; tip: "Restart"; on: view.ctl && view.ctl.built && view.ctl.runLen > 0 && (view.ctl.runCursor > 0 || view.ctl.running); onActivated: view.ctl.restart() }
             TransportBtn { glyph: ""; tip: "Step back"; on: view.ctl && view.ctl.built && view.ctl.runCursor > 0; onActivated: view.ctl.stepBack() }
             TransportBtn {
                 glyph: (view.ctl && view.ctl.running) ? "" : ""
@@ -624,18 +510,48 @@ Item {
                 onActivated: { if (view.ctl.running) view.ctl.pause(); else view.ctl.play() }
             }
             TransportBtn { glyph: ""; tip: "Step forward"; on: view.ctl && view.ctl.built && view.ctl.runCursor < view.ctl.runLen; onActivated: view.ctl.stepForward() }
+            Sep {}
+            // Step counter — compact "cursor / len", styled like the speed value.
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 86; horizontalAlignment: Text.AlignHCenter
-                text: (view.ctl && view.ctl.runLen > 0) ? ("step " + view.ctl.runCursor + " / " + view.ctl.runLen) : ""
-                color: view.colMuted; font.pixelSize: 12
+                width: 60; horizontalAlignment: Text.AlignHCenter
+                text: (view.ctl && view.ctl.runLen > 0) ? (view.ctl.runCursor + " / " + view.ctl.runLen) : ""
+                color: view.colLabel; font.bold: true; font.pixelSize: 14
             }
             Sep {}
-            PaneLabel { text: "speed" }
-            Slider {
-                anchors.verticalCenter: parent.verticalCenter; width: 80
-                from: 1; to: 10; value: (view.ctl ? 1650 / view.ctl.stepInterval : 2.357)
-                onMoved: if (view.ctl) view.ctl.stepInterval = Math.round(1650 / value)
+            // Speed level spinner (1 = slowest … 9 = fastest), replacing the slider.
+            // Chevron glyphs match the transport buttons' enabled/disabled look
+            // (bright when enabled, muted when at a limit); the value box carries the
+            // accent border.
+            Row {
+                id: speedSpin
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                readonly property int level: view.ctl ? Math.max(1, Math.min(9, Math.round(1650 / view.ctl.stepInterval))) : 2
+                function setLevel(n) { if (view.ctl) view.ctl.stepInterval = Math.round(1650 / Math.max(1, Math.min(9, n))) }
+                PaneBtn {
+                    square: true
+                    enabled: speedSpin.level > 1
+                    onClicked: speedSpin.setLevel(speedSpin.level - 1)
+                    ToolTip.visible: hovered; ToolTip.text: "Slower"
+                    Text { anchors.centerIn: parent; text: ""; font.family: "Segoe Fluent Icons"
+                           font.pixelSize: 16; color: parent.enabled ? view.colLabel : view.colMuted }
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: view.btnH + 8; height: view.btnH; radius: 4
+                    color: view.colPaneBg; border.color: Theme.accent; border.width: 1
+                    Text { anchors.centerIn: parent; text: "" + speedSpin.level
+                           color: view.colLabel; font.bold: true; font.pixelSize: 14 }
+                }
+                PaneBtn {
+                    square: true
+                    enabled: speedSpin.level < 9
+                    onClicked: speedSpin.setLevel(speedSpin.level + 1)
+                    ToolTip.visible: hovered; ToolTip.text: "Faster"
+                    Text { anchors.centerIn: parent; text: ""; font.family: "Segoe Fluent Icons"
+                           font.pixelSize: 16; color: parent.enabled ? view.colLabel : view.colMuted }
+                }
             }
         }
     }

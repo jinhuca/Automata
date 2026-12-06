@@ -41,7 +41,7 @@ Item {
         implicitWidth: square ? root.gv.btnH : implicitContentWidth + leftPadding + rightPadding
         font.pixelSize: square ? 15 : 13
     }
-    component Sep: ToolDivider { }
+    component Sep: ToolDivider { anchors.verticalCenter: parent.verticalCenter }   // centre in its row
     // Playback-transport button (mirrors graph_algo's RunBar): a PaneBtn with a
     // Segoe Fluent Icons glyph; greys the glyph when disabled and shows a plain
     // cursor (a sibling MouseArea) so a disabled button never falls through to drag.
@@ -432,73 +432,10 @@ Item {
         }
     }
 
-    // ============================= Steps pane (available symbols) =============================
-    // The input alphabet as clickable buttons. Long/many symbols (e.g. a console
-    // model with 20 multi-word symbols) would overflow a single row, so the
-    // buttons WRAP within the canvas width and the pane grows vertically (scrolls
-    // past ~45% of the canvas height). It stays one compact row for small
-    // alphabets — a hidden measuring row drives the natural width.
-    Rectangle {
-        id: stepsPane
-        z: 60; radius: 8
-        visible: gv.ctl && gv.ctl.built && gv.overlaysVisible
-        color: gv.paneBg; border.color: gv.paneBorder; border.width: 1
-        readonly property int pad: 8
-        readonly property int innerMax: Math.max(140, gv.width - 24 - 2 * pad)
-        readonly property int flowMaxH: Math.round(gv.height * 0.45)
-        width: Math.min(innerMax, stepsMeasure.width) + 2 * pad
-        height: stepsFlick.height + 2 * pad
-        x: gv.paneClamp(gv.animX, (gv.width - width) / 2, gv.width - width)
-        y: gv.paneClamp(gv.animY, gv.height - height - 12 - gv.paneH - 8, gv.height - height)
-
-        Flickable {
-            id: stepsFlick
-            x: stepsPane.pad; y: stepsPane.pad
-            width: stepsPane.width - 2 * stepsPane.pad
-            height: Math.min(stepsFlow.height, stepsPane.flowMaxH)
-            contentHeight: stepsFlow.height
-            clip: true
-            interactive: contentHeight > height
-            Flow {
-                id: stepsFlow
-                width: stepsFlick.width
-                spacing: 6
-                // Drag handle + heading flow inline with the buttons (no dedicated row).
-                Grip { gv: root.gv; pane: stepsPane; onMovedTo: function (nx, ny) { gv.animX = nx; gv.animY = ny } }
-                Label {
-                    text: "Steps:"; color: gv.paneText
-                    font.pixelSize: 14; font.bold: true
-                    height: gv.btnH; verticalAlignment: Text.AlignVCenter
-                }
-                Repeater {
-                    model: gv.ctl ? gv.ctl.symbols : []
-                    delegate: PaneBtn {
-                        required property string modelData
-                        text: modelData
-                        enabled: gv.ctl && gv.ctl.built && !gv.ctl.running
-                                 && gv.ctl.available.indexOf(modelData) >= 0
-                        // Append this symbol to the run word and advance onto it.
-                        onClicked: root.appendRunToken(modelData)
-                        ToolTip.visible: hovered; ToolTip.text: "Append to the run word"
-                    }
-                }
-            }
-        }
-
-        // Hidden: grip + heading + buttons on one line, to size the pane to content
-        // for small alphabets (wrapping only kicks in past the canvas width).
-        Row {
-            id: stepsMeasure
-            visible: false
-            spacing: 6
-            Item { width: 16; height: 1 }                               // grip proxy
-            Label { text: "Steps:"; font.pixelSize: 14; font.bold: true }
-            Repeater {
-                model: gv.ctl ? gv.ctl.symbols : []
-                delegate: PaneBtn { required property string modelData; text: modelData }
-            }
-        }
-    }
+    // (The Steps palette — the input alphabet as clickable chips — moved off the
+    // canvas into the Log pane's "Steps" section; see LogPanel.qml. appendRunToken()
+    // above is still the shared append-and-advance entry point, now called from
+    // VisualizerWindow.appendRunToken via that pane.)
 
     // ============================= Run pane (bottom-centre) =============================
     Rectangle {
@@ -512,18 +449,32 @@ Item {
         Row {
             id: runRow; anchors.centerIn: parent; spacing: 8
             Grip { gv: root.gv; pane: runPane; onMovedTo: function (nx, ny) { gv.ctrlX = nx; gv.ctrlY = ny } }
+            // Accept state as a colour dot — green = accepting, dark red = not
+            // (hover for the word). Shown before the state name.
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14; height: 14; radius: 7
+                opacity: (gv.ctl && gv.ctl.built) ? 1 : 0
+                color: gv.visualAccepted ? "#22c55e" : "#b91c1c"
+                border.color: Qt.rgba(0, 0, 0, 0.25); border.width: 1
+                HoverHandler { id: acceptHover }
+                ToolTip.visible: acceptHover.hovered && gv.ctl && gv.ctl.built
+                ToolTip.text: gv.visualAccepted ? "Accepting" : "Not accepting"
+            }
             Text {
                 id: runStatus
                 // invalid = a build was attempted but blocked by a validation error
                 // (strict or fatal), distinct from the neutral "not built yet" state.
                 readonly property bool invalid: gv.ctl && !gv.ctl.built && gv.ctl.error.length > 0
-                width: 180; elide: Text.ElideRight
+                width: 120; elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
                 text: (gv.ctl && gv.ctl.built)
-                      ? ("Active: " + (gv.visualActive.length ? "{" + gv.visualActive.join(", ") + "}" : "∅"))
+                      ? (gv.visualActive.length ? gv.visualActive.join(", ") : "∅")
                       : (invalid ? "Invalid build" : "Not built")
-                // Red matches the Build pane's validation-error accent.
-                color: (gv.ctl && gv.ctl.built) ? gv.currentColor : (invalid ? "#b91c1c" : gv.paneTextMuted)
+                // Active set coloured like the accept dot: green = accepting, red =
+                // not; dark red for an invalid build; muted when not built.
+                color: (gv.ctl && gv.ctl.built) ? (gv.visualAccepted ? "#22c55e" : "#b91c1c")
+                                                 : (invalid ? "#b91c1c" : gv.paneTextMuted)
                 font.bold: true; font.pixelSize: 13
                 // Hover the badge to read the blocking error without opening the Build pane.
                 MouseArea {
@@ -532,109 +483,37 @@ Item {
                     ToolTip.text: gv.ctl ? gv.ctl.error : ""
                 }
             }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                radius: 4; opacity: (gv.ctl && gv.ctl.built) ? 1 : 0
-                width: 94; height: 22
-                color: gv.visualAccepted ? "#14532d" : "#4c1d1d"
-                Text {
-                    anchors.centerIn: parent
-                    text: gv.visualAccepted ? "Accepting" : "Not Accepting"
-                    color: gv.visualAccepted ? "#86efac" : "#fca5a5"
-                    font.pixelSize: 11; font.bold: true
-                }
-            }
             Sep {}
-            // The run word as token chips: consumed (dim), current (accent), pending
-            // (outlined). Click a chip to seek there; the × removes it. Type/edit the
-            // word in Build ▸ Run or build it from the Steps palette.
-            Item {
+            // Current-step indicator (single, fixed width): the symbol at the play
+            // cursor. Replaces the scrollable per-token chip list; the run word is
+            // edited in Build ▸ Run (or appended from the Log ▸ Steps pane), so the
+            // separate Clear button is gone too.
+            Rectangle {
+                id: stepIndicator
                 anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: 230; implicitHeight: gv.btnH
-                Flickable {
-                    id: chipFlick
-                    anchors.fill: parent
-                    contentWidth: chipRow.width; clip: true
-                    interactive: contentWidth > width
-                    boundsBehavior: Flickable.StopAtBounds
-                    // Keep the highlighted (current) chip in view as playback advances,
-                    // so it never scrolls off the clipped strip's edge.
-                    function ensureVisible(cx, cw) {
-                        var maxX = Math.max(0, contentWidth - width)
-                        var nx = contentX
-                        if (cx < contentX) nx = cx
-                        else if (cx + cw > contentX + width) nx = cx + cw - width
-                        contentX = Math.max(0, Math.min(nx, maxX))
-                    }
-                    Row {
-                        id: chipRow
-                        height: parent.height; spacing: 4
-                        Text {
-                            visible: root.wordTokens().length === 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "add from Steps ↓ or Build ▸ Run"
-                            color: gv.paneTextMuted; font.pixelSize: 11; font.italic: true
-                        }
-                        Repeater {
-                            model: root.wordTokens()
-                            delegate: Rectangle {
-                                id: chip
-                                required property string modelData
-                                required property int index
-                                readonly property bool consumed: gv.ctl && index < gv.ctl.runCursor
-                                readonly property bool current: gv.ctl && index === gv.ctl.runCursor
-                                // The last chip once the whole word is consumed (cursor == len),
-                                // where nothing is "current" — keeps the end in view while building.
-                                readonly property bool atEnd: gv.ctl && gv.ctl.runCursor === gv.ctl.runLen && index === gv.ctl.runLen - 1
-                                onCurrentChanged: if (current) chipFlick.ensureVisible(x, width)
-                                onAtEndChanged: if (atEnd) chipFlick.ensureVisible(x, width)
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: gv.btnH - 6; radius: 4
-                                width: chipLabel.implicitWidth + 16 + (chipHover.hovered ? 13 : 0)
-                                color: chip.current ? gv.currentColor
-                                     : chip.consumed ? Qt.rgba(gv.paneText.r, gv.paneText.g, gv.paneText.b, 0.12)
-                                     : "transparent"
-                                border.color: gv.paneBorder; border.width: 1
-                                HoverHandler { id: chipHover }
-                                Text {
-                                    id: chipLabel
-                                    anchors.left: parent.left; anchors.leftMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: chip.modelData
-                                    color: chip.current ? "#ffffff" : gv.paneText
-                                    font.pixelSize: 12; font.bold: chip.current
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.rightMargin: chipHover.hovered ? 13 : 0
-                                    cursorShape: Qt.PointingHandCursor
-                                    enabled: gv.ctl && gv.ctl.built
-                                    onClicked: if (gv.ctl) gv.ctl.seek(chip.index)
-                                    ToolTip.visible: containsMouse; ToolTip.text: "Seek here"
-                                }
-                                Text {
-                                    visible: chipHover.hovered
-                                    anchors.right: parent.right; anchors.rightMargin: 3
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "×"; color: gv.paneTextMuted; font.pixelSize: 13
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeRunToken(chip.index) }
-                                }
-                            }
-                        }
-                    }
+                width: 120; height: gv.btnH - 6; radius: 4
+                readonly property var toks: root.wordTokens()
+                readonly property int cur: gv.ctl ? gv.ctl.runCursor : 0
+                readonly property bool active: toks.length > 0 && cur < toks.length
+                readonly property string sym: toks.length === 0 ? "" : (active ? toks[cur] : toks[toks.length - 1])
+                color: "transparent"   // plain label, not a button (no border/fill)
+                Text {
+                    anchors.fill: parent; anchors.margins: 6
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    text: stepIndicator.sym.length ? stepIndicator.sym : "—"
+                    elide: Text.ElideRight
+                    color: stepIndicator.sym.length ? gv.paneText : gv.paneTextMuted   // white (theme text)
+                    font.pixelSize: 12; font.bold: stepIndicator.active
                 }
-            }
-            PaneBtn {
-                square: true
-                enabled: root.wordTokens().length > 0
-                onClicked: gv.runWordClearRequested()
-                Text { anchors.centerIn: parent; text: "⌫"; font.pixelSize: 15; color: parent.enabled ? gv.paneText : gv.paneTextMuted }
-                ToolTip.visible: hovered; ToolTip.text: "Clear the run word (undoable)"
+                HoverHandler { id: stepHover }
+                ToolTip.visible: stepHover.hovered
+                ToolTip.text: stepIndicator.sym.length ? ("Current step: " + stepIndicator.sym)
+                                                       : "No run word — add from Build ▸ Run or Log ▸ Steps"
             }
             Sep {}
             // Playback transport: restart · step back · play/pause · step forward.
             // Play is the primary action: type a word, then press Play to trace it.
-            TransportBtn { glyph: ""; tip: "Restart"; on: gv.ctl && gv.ctl.built && gv.ctl.runLen > 0; onActivated: gv.ctl.restart() }
+            TransportBtn { glyph: ""; tip: "Restart"; on: gv.ctl && gv.ctl.built && gv.ctl.runLen > 0 && (gv.ctl.runCursor > 0 || gv.ctl.running); onActivated: gv.ctl.restart() }
             TransportBtn { glyph: ""; tip: "Step back"; on: gv.ctl && gv.ctl.built && gv.ctl.runCursor > 0; onActivated: gv.ctl.stepBack() }
             TransportBtn {
                 glyph: (gv.ctl && gv.ctl.running) ? "" : ""
@@ -644,18 +523,48 @@ Item {
                 onActivated: { if (gv.ctl.running) gv.ctl.pause(); else gv.ctl.play() }
             }
             TransportBtn { glyph: ""; tip: "Step forward"; on: gv.ctl && gv.ctl.built && gv.ctl.runCursor < gv.ctl.runLen; onActivated: gv.ctl.stepForward() }
+            Sep {}
+            // Step counter — compact "cursor / len", styled like the speed value.
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 86; horizontalAlignment: Text.AlignHCenter
-                text: (gv.ctl && gv.ctl.runLen > 0) ? ("step " + gv.ctl.runCursor + " / " + gv.ctl.runLen) : ""
-                color: gv.paneTextMuted; font.pixelSize: 12
+                width: 60; horizontalAlignment: Text.AlignHCenter
+                text: (gv.ctl && gv.ctl.runLen > 0) ? (gv.ctl.runCursor + " / " + gv.ctl.runLen) : ""
+                color: gv.paneText; font.bold: true; font.pixelSize: 14
             }
             Sep {}
-            PaneLabel { text: "speed" }
-            Slider {
-                anchors.verticalCenter: parent.verticalCenter; width: 80
-                from: 1; to: 10; value: (gv.ctl ? 1650 / gv.ctl.stepInterval : 2.357)
-                onMoved: if (gv.ctl) gv.ctl.stepInterval = Math.round(1650 / value)
+            // Speed level spinner (1 = slowest … 9 = fastest), replacing the slider.
+            // Chevron glyphs match the transport buttons' enabled/disabled look
+            // (bright when enabled, muted when at a limit); the value box carries the
+            // accent border.
+            Row {
+                id: speedSpin
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                readonly property int level: gv.ctl ? Math.max(1, Math.min(9, Math.round(1650 / gv.ctl.stepInterval))) : 2
+                function setLevel(n) { if (gv.ctl) gv.ctl.stepInterval = Math.round(1650 / Math.max(1, Math.min(9, n))) }
+                PaneBtn {
+                    square: true
+                    enabled: speedSpin.level > 1
+                    onClicked: speedSpin.setLevel(speedSpin.level - 1)
+                    ToolTip.visible: hovered; ToolTip.text: "Slower"
+                    Text { anchors.centerIn: parent; text: ""; font.family: "Segoe Fluent Icons"
+                           font.pixelSize: 16; color: parent.enabled ? gv.paneText : gv.paneTextMuted }
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: gv.btnH + 8; height: gv.btnH; radius: 4
+                    color: gv.paneBg; border.color: Theme.accent; border.width: 1
+                    Text { anchors.centerIn: parent; text: "" + speedSpin.level
+                           color: gv.paneText; font.bold: true; font.pixelSize: 14 }
+                }
+                PaneBtn {
+                    square: true
+                    enabled: speedSpin.level < 9
+                    onClicked: speedSpin.setLevel(speedSpin.level + 1)
+                    ToolTip.visible: hovered; ToolTip.text: "Faster"
+                    Text { anchors.centerIn: parent; text: ""; font.family: "Segoe Fluent Icons"
+                           font.pixelSize: 16; color: parent.enabled ? gv.paneText : gv.paneTextMuted }
+                }
             }
         }
     }

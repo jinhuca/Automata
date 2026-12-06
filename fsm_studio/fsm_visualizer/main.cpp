@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QFont>
+#include <QFontDatabase>
 #include <QIcon>
 #include <QPainter>
 #include <QPixmap>
@@ -14,6 +15,38 @@
 #ifndef APP_VERSION
 #define APP_VERSION "0.0.0" // normally injected from the CMake project version
 #endif
+
+// Make the bundled brand font (SST) the default UI font. The faces are embedded in
+// the shared UiKit module's resources, so registering them here guarantees the app
+// renders identically on any machine regardless of which fonts are installed — the
+// title bar and every otherwise-unstyled label/text (both Controls and raw Text)
+// then inherit SST. Only the family is changed; the platform's default point size
+// is kept. Faces referenced explicitly elsewhere (Consolas for code, Segoe Fluent
+// Icons for glyphs, OfficinaSerITCStd for the Knowledge body) are unaffected; the
+// Condensed SST faces and Officina stay loaded on demand by the QML Typography
+// singleton. Must run before the QML engine and splash so nothing renders first in
+// the platform default.
+static void installBrandFont()
+{
+    static const char *const kFaces[] = {
+        "SST-Light", "SST-Roman",       "SST-Italic", "SST-Medium",
+        "SST-Bold",  "SST-MediumItalic", "SST-Heavy",
+    };
+    bool loaded = false;
+    for (const char *face : kFaces) {
+        const QString path = QStringLiteral(":/qt/qml/UiKit/qml/fonts/%1.ttf").arg(face);
+        if (QFontDatabase::addApplicationFont(path) != -1)
+            loaded = true;
+    }
+    if (!loaded) {
+        qWarning("installBrandFont: SST faces not found in resources; keeping the "
+                 "platform default UI font");
+        return;
+    }
+    QFont appFont = QGuiApplication::font();
+    appFont.setFamily(QStringLiteral("SST"));
+    QGuiApplication::setFont(appFont);
+}
 
 // Build the splash image: a rounded brand-navy panel with the app logo, name,
 // version and a "Starting…" line. Painted at the screen's device-pixel ratio so
@@ -78,6 +111,7 @@ int main(int argc, char *argv[])
     // drives the taskbar and Alt-Tab entry at runtime).
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/FsmStudio/appicon.png")));
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    installBrandFont();   // default UI font = embedded SST (before the splash/engine)
 
     // Splash — shown BEFORE the engine load + session restore, which run on and
     // block the GUI thread (a large last-session machine can take a moment). The OS
