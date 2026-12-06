@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(fsm_studio VERSION 1.3.1 LANGUAGES CXX)
+project(fsm_studio VERSION 1.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,10 +105,12 @@ qt_add_qml_module(appFsmStudio
         appicon.png
 )
 
-# Present the .qml files under their own "Qmls" node in IDEs that honour
-# source_group (e.g. Visual Studio), alongside the auto-generated "Header Files"
-# and "Source Files" groups. This is an IDE-only grouping; nothing moves on disk.
-source_group("Qmls" FILES
+# Present the .qml/.js files under a "Qmls" tree in IDEs that honour source_group
+# (Qt Creator, Visual Studio), alongside the auto-generated "Header Files" and
+# "Source Files" groups. TREE derives each file's group from its path under qml/, so
+# the tree mirrors the on-disk subfolders (windows/, views/graph2d/, panels/, …)
+# instead of one flat list. IDE-only grouping; nothing moves on disk.
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/qml" PREFIX "Qmls" FILES
     qml/Main.qml
     qml/Theme.qml
     qml/windows/StudioWindow.qml

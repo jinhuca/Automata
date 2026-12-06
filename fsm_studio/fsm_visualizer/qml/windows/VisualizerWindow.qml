@@ -8,17 +8,49 @@ import QtQuick.Window
 import FsmStudio
 import UiKit
 
-// The FSM Visualizer workspace as an independent top-level window: define a DFA,
-// lay it out (2D/3D), run a word step by step, and import/export. Window chrome
+// One FSM Studio document, as an independent top-level window: define a DFA,
+// lay it out (2D/3D), run a word step by step, and import/export. FSM Studio is
+// multi-document (MS Word-style) — many of these windows coexist, one per open
+// file — so this is created and tracked by the Main application controller, which
+// owns the app-global theme/accent and the open-document set. Window chrome
 // (frameless title bar, palette, resize handles, theme/accent pickers) comes from
 // StudioWindow; this adds the view model, the definition/canvas UI, the document +
-// undo + session logic, and the unsaved-changes guard.
+// undo + session logic, and the unsaved-changes guard. The title carries the
+// current file so each window is identifiable (req 1).
 StudioWindow {
     id: vwin
     pageId: "visualizer"
-    title: "FSM Visualizer"
+    // OS / taskbar title carries the document so each window is identifiable (req 1):
+    // "<file or Untitled> [•]  —  FSM Studio".
+    title: (vwin.currentFileName() || "Untitled") + (vwin.modified ? "  •" : "") + "   —   FSM Studio"
+    // Title-bar labels: the app name on the left, the file name on the right (after
+    // the Import action) with a modified marker.
+    appName: "FSM Studio"
+    documentName: vwin.currentFileName() || "Untitled"
+    documentModified: vwin.modified
     width: 1200
     height: 820
+
+    // The application controller (Main) + how this window should start up. These
+    // are set at creation by Main.makeWindow(); exactly one of startSession /
+    // startFile / startBlank is used (none => the prefilled starter example).
+    property var app: null
+    property int sessionId: 0
+    property var startSession: null      // restore a persisted document (full working state)
+    property string startFile: ""        // open this file on launch
+    property bool startBlank: false      // start as a fresh, empty document
+    property var startGeometry: null     // {x,y,width,height} to open at (New clones its source window)
+
+    // ---- theme/accent (owned app-globally by Main; shown in this window's bar) ----
+    themeName: vwin.app ? vwin.app.themeName : ""
+    themeNames: vwin.app ? vwin.app.themeNames : []
+    accentColor: UiPalette.accent
+    accentIsCustom: vwin.app ? vwin.app.userAccent.a > 0 : false
+    onThemeSelected: (name) => { if (vwin.app) vwin.app.setTheme(name) }
+    onAccentPickRequested: { if (vwin.app) vwin.app.pickAccent() }
+    onAccentResetRequested: { if (vwin.app) vwin.app.resetAccent() }
+    onAccentSelected: (c) => { if (vwin.app) vwin.app.setAccent(c) }
+    onHelpRequested: { if (vwin.app) vwin.app.openHelp() }
 
     // Path (URL string) of the document last saved or loaded; "" if none.
     property string currentFile: ""
@@ -27,7 +59,7 @@ StudioWindow {
     property bool _ready: false          // true once startup has fully settled
     // Close-confirmation flow: veto the first close when there are unsaved changes.
     property bool _forceClose: false
-    property bool _discarding: false     // closing via Discard (drop the autosaved session)
+    property bool _discarding: false     // closing via Discard (drop this document from restore)
     property bool canvasFull: false      // full-screen canvas
     property bool use3D: false           // swap the 2D canvas for the 3D view
     property bool editLocked: false      // scene lock (2D + 3D): block accidental node drags
@@ -38,6 +70,10 @@ StudioWindow {
     function currentFileName() {
         return currentFile.length ? decodeURIComponent(currentFile.toString().split('/').pop()) : ""
     }
+
+    // A fresh, unsaved document — no file and no edits. Opening a file reuses such a
+    // window (MS Word-style) instead of spawning another empty one.
+    function isBlank() { return vwin.currentFile.length === 0 && !vwin.modified }
 
     FsmViewModel { id: ctl }
 
@@ -53,18 +89,10 @@ StudioWindow {
     Shortcut { sequence: "Ctrl+-"; onActivated: leftZoomPane.zoomOut() }
     Shortcut { sequence: "Ctrl+0"; onActivated: leftZoomPane.resetZoom() }
 
-    // Persist the last document (geometry is owned by Main in the default group).
-    Settings {
-        category: "visualizerWindow"
-        property alias lastFile: vwin.currentFile   // reload the last document on launch
-    }
-    // Full working state, auto-saved on change and restored on launch (takes
-    // precedence over the file, so in-app edits survive a restart).
-    Settings {
-        id: sessionStore
-        category: "session"
-        property string data: ""
-    }
+    // The per-document working state is persisted centrally by Main (which stores
+    // every open window's document so they all reopen on next launch); this window
+    // just reports its state up through sessionDocument() / autosaveSession().
+    //
     // Persist the draggable canvas panes' positions across sessions.
     Settings {
         category: "canvasPanes"
@@ -207,29 +235,43 @@ StudioWindow {
         ctl.loadWord(def.word || "")
     }
 
-    // On launch: restore the session (latest in-app edits) if present, else the
-    // last file, else the prefilled example. Runs while the window is still hidden.
+    // On launch, start up per how Main created this window: restore a persisted
+    // document (latest in-app edits), open a given file, start blank, or — the
+    // first-launch fallback — build the prefilled starter example. Runs while the
+    // window is still hidden.
     Component.onCompleted: {
-        var restored = false
-        if (sessionStore.data && sessionStore.data.length) {
-            try {
-                var sd = JSON.parse(sessionStore.data)
-                restored = applyDocument(sd)
-                if (restored) { vwin.currentFile = sd.file || ""; vwin.modified = !!sd.modified }
-            } catch (e) { restored = false }
+        var ok = false
+        if (vwin.startSession) {
+            ok = applyDocument(vwin.startSession)
+            if (ok) {
+                vwin.currentFile = vwin.startSession.file || ""
+                vwin.modified = !!vwin.startSession.modified
+                vwin.restoreGeometry(vwin.startSession.window)   // reopen where it was
+            }
+        } else {
+            // A new window (blank / opened file / first-run example). New clones its
+            // source window's geometry (startGeometry); otherwise open at the
+            // remembered size/position (cascaded for extra windows). A restored
+            // session instead keeps its own geometry (above).
+            if (vwin.startGeometry) vwin.restoreGeometry(vwin.startGeometry)
+            else if (vwin.app) vwin.restoreGeometry(vwin.app.nextGeometry())
+            if (vwin.startFile.length) ok = loadDocument(vwin.startFile)
+            else if (vwin.startBlank) { clearDocument(); ok = true }   // fresh, empty (MS Word's New)
         }
-        if (!restored && vwin.currentFile.length) restored = loadDocument(vwin.currentFile)
-        if (!restored) rebuild()
+        if (!ok) rebuild()                  // first-run example: build the prefilled form
         Qt.callLater(function () { vwin._ready = true })
     }
     onClosing: function (close) {        // confirm before losing unsaved changes
         if (vwin.modified && !vwin._forceClose) {
             close.accepted = false
+            // Save first-then-close, vs Discard (drop this document so it isn't
+            // restored). Both proceed to close; the flag tells Main which it was.
             confirmUnsaved(function () { vwin._forceClose = true; vwin.close() },
-            function () { sessionStore.data = ""; vwin._discarding = true; vwin._forceClose = true; vwin.close() })
+                           function () { vwin._discarding = true; vwin._forceClose = true; vwin.close() })
             return
         }
-        if (!vwin._discarding) autosaveSession()
+        autosaveTimer.stop()   // no late autosave can resurrect a discarded document
+        if (vwin.app) vwin.app.windowClosed(vwin, vwin._discarding)
     }
 
     // ---- Generic "unsaved changes" guard (used by close and Load) ----
@@ -369,6 +411,12 @@ StudioWindow {
     Shortcut { sequence: "Escape"; enabled: vwin.canvasFull; onActivated: vwin.canvasFull = false }
     Shortcut { sequences: [ StandardKey.Undo ]; onActivated: vwin.undo() }
     Shortcut { sequences: [ StandardKey.Redo ]; onActivated: vwin.redo() }
+    // Multi-document shortcuts (MS Word-style): new window, open a file, save.
+    // sequences:[] binds every platform combo a StandardKey carries (some map to
+    // more than one), avoiding the "only binding to one of multiple" warning.
+    Shortcut { sequences: [ StandardKey.New ]; onActivated: if (vwin.app) vwin.app.newWindow(vwin) }
+    Shortcut { sequences: [ StandardKey.Open ]; onActivated: dlgs.load() }
+    Shortcut { sequences: [ StandardKey.Save ]; onActivated: vwin.save() }
 
     // All dialogs (colour pickers, save/load, code preview, import/export pickers).
     Dialogs { id: dlgs; win: vwin; ctl: ctl; graph: graph; graph3d: graph3d }
@@ -418,6 +466,18 @@ StudioWindow {
         if (d.ui && d.ui.locked !== undefined) vwin.editLocked = d.ui.locked
         vwin._applying = false
         return true
+    }
+
+    // Restore this window's own geometry (per-document now that many windows
+    // coexist). Only used on session restore — opening a file into an existing
+    // window shouldn't make it jump. clampToScreen() (StudioWindow) rescues it if
+    // the saved rect lands off-screen.
+    function restoreGeometry(w) {
+        if (!w) return
+        if (w.width) vwin.width = w.width
+        if (w.height) vwin.height = w.height
+        if (w.x !== undefined) vwin.x = w.x
+        if (w.y !== undefined) vwin.y = w.y
     }
 
     function saveDocument(url) {
@@ -483,11 +543,22 @@ StudioWindow {
     }
 
     // ---- Session autosave (full working state) ----
-    function autosaveSession() {
+    // The document object Main persists for this window (so it reopens on launch).
+    function sessionDocument() {
         var d = documentData()
         d.file = vwin.currentFile
         d.modified = vwin.modified
-        sessionStore.data = JSON.stringify(d)
+        return d
+    }
+    // Re-persist the whole open-document set through Main (debounced by the caller).
+    function autosaveSession() {
+        if (vwin.app) vwin.app.saveSessions()
+    }
+    // Route an Open-dialog choice through Main so it opens in a new window (or
+    // reuses this one when it's blank). Falls back to in-place load if detached.
+    function openFromDialog(url) {
+        if (vwin.app) vwin.app.openFile(url, vwin)
+        else vwin.loadDocument(url)
     }
     function markModified() {
         if (vwin._applying || !vwin._ready) return
@@ -582,9 +653,12 @@ StudioWindow {
     // Document actions live in the (shared) title bar; wire them here.
     Connections {
         target: vwin.titleBar
+        function onNewRequested() { if (vwin.app) vwin.app.newWindow(vwin) }
         function onSaveRequested() { vwin.save() }
         function onSaveAsRequested() { dlgs.saveAs() }
-        function onLoadRequested() { vwin.confirmUnsaved(function () { dlgs.load() }) }
+        // Open picks a file; Main opens it in a new window (or reuses this one when
+        // it's blank), so the current document is never disturbed — no unsaved guard.
+        function onLoadRequested() { dlgs.load() }
         function onClearRequested() { vwin.clearDocument() }
         function onExportRequested(fmt) {
             if (fmt === "cpp") dlgs.exportCpp()

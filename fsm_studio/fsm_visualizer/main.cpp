@@ -117,11 +117,26 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return -1;
 
-    // Dismiss the splash on the main window's first rendered frame (no blank gap),
-    // with a safety timeout in case that signal never arrives.
-    if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+    // Dismiss the splash on the first document window's first rendered frame (no
+    // blank gap), with a safety timeout in case that signal never arrives. The QML
+    // root is now a non-visual controller (FSM Studio is multi-document) that
+    // creates the document window(s) during load, so find the first visible
+    // top-level QQuickWindow rather than casting the root object.
+    QQuickWindow *firstWin = nullptr;
+    const QList<QWindow *> topWins = app.topLevelWindows();
+    for (QWindow *w : topWins) {
+        if (auto *qw = qobject_cast<QQuickWindow *>(w)) {
+            if (!firstWin)
+                firstWin = qw; // fall back to any window if none report visible yet
+            if (qw->isVisible()) {
+                firstWin = qw;
+                break;
+            }
+        }
+    }
+    if (firstWin) {
         QObject::connect(
-            win,
+            firstWin,
             &QQuickWindow::frameSwapped,
             &splash,
             [&splash] { splash.close(); },

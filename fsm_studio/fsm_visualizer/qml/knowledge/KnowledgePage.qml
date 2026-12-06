@@ -20,9 +20,39 @@ Item {
 
     KnowledgeContent { id: kb }
 
+    // ---- Typography & colour placeholders -------------------------------------
+    // The single place to restyle the Knowledge article without touching the
+    // delegates below. Override these to pin custom fonts/colours.
+    //   • Font FAMILY left "" ⇒ the application default font (so "" is a safe
+    //     no-op); set e.g. "Inter", "Cascadia Code".
+    //   • COLOURS default to the active Theme, so leaving them follows the
+    //     light/dark picker; assign a literal colour to pin one.
+    // NOTE: the body is kept as Markdown (textFormat: MarkdownText), so one base
+    // font/colour applies per block — Markdown still owns bold/italic, heading
+    // sizing, and the code-span monospace face. `headingFontFamily` therefore
+    // styles the article title; `monoFontFamily`/`linkColor` are reserved for a
+    // future RichText path and are not yet wired.
+    QtObject {
+        id: kbStyle
+        // fonts (brand fonts from UiKit; "" ⇒ application default)
+        property string bodyFontFamily:    Typography.cff   // CFF serif (body text)
+        property string headingFontFamily: Typography.sst   // SST sans (title)
+        property string monoFontFamily:    ""   // reserved: code spans need RichText
+        property int    bodyFontSize:    14
+        property int    titleFontSize:   24
+        property int    summaryFontSize: 13
+        // colours (Theme.* ⇒ follow the active light/dark theme)
+        property color bodyColor:    Theme.textPrimary
+        property color titleColor:   Theme.textPrimary
+        property color summaryColor: Theme.textMuted
+        property color linkColor:    Theme.accent   // reserved: link styling (RichText)
+    }
+
     property string query: ""
     property string currentId: ""
     property var current: page.topicById(page.currentId)
+    // Rendered article blocks { text, list } for the current topic (see bodySections).
+    readonly property var bodyBlocks: page.current ? page.bodySections(page.current.body) : []
 
     function topicById(id) {
         for (var i = 0; i < kb.topics.length; i++)
@@ -44,13 +74,80 @@ Item {
     }
     property var groups: page.computeGroups(page.query)
 
-    // Split an article body into blocks at each "## " heading, so each section can
-    // render in its own TextEdit with a blank line of layout spacing between them
-    // (Markdown itself collapses blank lines, and padding the text would pollute
-    // copied content). The lead paragraph before the first heading is block 0.
+    // Article bodies are authored as indented template literals for source
+    // readability, but Markdown treats a 4+ space indent as a literal code block
+    // — so every line past the opening one would render verbatim (raw **, `` ` ``
+    // and ## shown as text). Strip that common lead indentation before rendering.
+    // The opening line sits at column 0 (right after the backtick); every other
+    // non-blank line carries the same source indent, which is what we remove.
+    function dedent(body) {
+        var lines = body.split("\n");
+        var base = -1;
+        for (var i = 1; i < lines.length; i++) {
+            if (!lines[i].trim().length) continue;           // ignore blank lines
+            var n = lines[i].match(/^ */)[0].length;
+            if (base < 0 || n < base) base = n;
+        }
+        if (base > 0) {
+            var re = new RegExp("^ {1," + base + "}");        // up to `base` spaces
+            for (var k = 0; k < lines.length; k++) lines[k] = lines[k].replace(re, "");
+        }
+        return lines.join("\n");
+    }
+
+    // A line that starts a list item — unordered ("- ", "* ", "+ ") or ordered
+    // ("1. ", "2) "). Ordered items keep their own number because Markdown reads
+    // it from the line prefix, so splitting per item is safe (each renders with
+    // the right number).
+    function isListItem(line) { return /^\s*([-*+]|\d+[.)])\s/.test(line); }
+
+    // Split a (dedented) article body into render blocks: one per blank-line-
+    // separated unit (paragraph, list, table, fenced block, heading + its text).
+    // Lists are further split into one block per item so a little vertical space
+    // can sit between items (see the delegate's topMargin). Blank lines inside a
+    // "~~~" fence are kept (never split) so the aligned transition tables stay
+    // whole; soft-wrapped lines (single newlines) stay with their paragraph/item.
+    // Each block is { text, list } — list marks a list item. Markdown collapses
+    // blank lines and padding the text would pollute copied content, so the gaps
+    // come from the layout instead.
     function bodySections(body) {
         if (!body) return [];
-        return body.split(/\n(?=## )/);
+        var lines = page.dedent(body).split("\n");
+        var raw = [], cur = [], inFence = false;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (line.trim() === "~~~") { inFence = !inFence; cur.push(line); continue; }
+            if (!inFence && !line.trim().length) {
+                if (cur.length) { raw.push(cur); cur = []; }   // blank line = boundary
+            } else {
+                cur.push(line);
+            }
+        }
+        if (cur.length) raw.push(cur);
+
+        // Within each raw block, peel leading prose (heading / paragraph) off any
+        // list, then emit one block per list item — this handles a heading that
+        // sits directly above a list with no blank line between them.
+        var blocks = [];
+        for (var r = 0; r < raw.length; r++) {
+            var blk = raw[r], lead = [], item = [], inList = false;
+            for (var j = 0; j < blk.length; j++) {
+                var ln = blk[j];
+                if (page.isListItem(ln)) {                     // a new list item starts here
+                    if (lead.length) { blocks.push({ text: lead.join("\n"), list: false }); lead = []; }
+                    if (item.length) { blocks.push({ text: item.join("\n"), list: true }); item = []; }
+                    inList = true;
+                    item.push(ln);
+                } else if (inList) {
+                    item.push(ln);                             // wrapped continuation of the item
+                } else {
+                    lead.push(ln);                             // heading / paragraph before the list
+                }
+            }
+            if (item.length) blocks.push({ text: item.join("\n"), list: true });
+            if (lead.length) blocks.push({ text: lead.join("\n"), list: false });
+        }
+        return blocks;
     }
 
     Settings {
@@ -161,7 +258,7 @@ Item {
                                                 anchors.fill: parent
                                                 anchors.leftMargin: 6; anchors.rightMargin: 6
                                                 spacing: 6
-                                                Label { text: row.modelData.glyph; font.family: "Segoe UI Emoji"; font.pixelSize: 14 }
+                                                Label { text: row.modelData.glyph; color: Theme.textMuted; font.pixelSize: 14 }
                                                 Label {
                                                     Layout.fillWidth: true
                                                     text: row.modelData.title
@@ -208,8 +305,9 @@ Item {
                             TextEdit {
                                 Layout.fillWidth: true
                                 text: page.current ? (page.current.glyph + "   " + page.current.title) : ""
-                                color: Theme.textPrimary
-                                font.pixelSize: 24; font.bold: true
+                                color: kbStyle.titleColor
+                                font.family: kbStyle.headingFontFamily
+                                font.pixelSize: kbStyle.titleFontSize; font.bold: true
                                 wrapMode: TextEdit.WordWrap
                                 readOnly: true
                                 selectByMouse: true
@@ -230,8 +328,9 @@ Item {
                             Layout.fillWidth: true
                             visible: !!page.current
                             text: page.current ? (page.current.category + "  ·  " + page.current.summary) : ""
-                            color: Theme.textMuted
-                            font.pixelSize: 13
+                            color: kbStyle.summaryColor
+                            font.family: kbStyle.bodyFontFamily
+                            font.pixelSize: kbStyle.summaryFontSize
                             wrapMode: TextEdit.WordWrap
                             readOnly: true
                             selectByMouse: true
@@ -242,31 +341,38 @@ Item {
 
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.panelBorder }
 
-                        // Markdown article body, split into one block per "## " section so
-                        // the ColumnLayout spacing leaves a blank line between sections. Each
-                        // block is a read-only TextEdit (not a plain Text) so the rendered
-                        // content can be selected and copied (Ctrl+C).
+                        // Markdown article body, split into one block per paragraph (and per
+                        // list item / table / fenced block). Spacing is set per block via
+                        // topMargin: a full line before each block, but only a half line
+                        // between consecutive bullets. Each block is a read-only TextEdit
+                        // (not a plain Text) so the rendered content can be selected and
+                        // copied (Ctrl+C).
                         ColumnLayout {
                             Layout.fillWidth: true
                             visible: !!page.current
-                            spacing: 16   // the inter-section gap
+                            spacing: 0   // gaps come from each delegate's Layout.topMargin
 
                             Repeater {
-                                model: page.current ? page.bodySections(page.current.body) : []
+                                model: page.bodyBlocks
                                 delegate: TextEdit {
-                                    required property string modelData
+                                    required property var modelData
+                                    required property int index
                                     Layout.fillWidth: true
-                                    text: modelData
+                                    // full line before a block; half line between two bullets.
+                                    Layout.topMargin: index === 0 ? 0
+                                        : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
+                                    text: modelData.text
                                     textFormat: TextEdit.MarkdownText
                                     wrapMode: TextEdit.WordWrap
                                     readOnly: true
                                     selectByMouse: true
                                     selectByKeyboard: true
                                     persistentSelection: true
-                                    color: Theme.textPrimary
+                                    color: kbStyle.bodyColor
                                     selectionColor: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
                                     selectedTextColor: Theme.textPrimary
-                                    font.pixelSize: 14
+                                    font.family: kbStyle.bodyFontFamily
+                                    font.pixelSize: kbStyle.bodyFontSize
                                     onLinkActivated: (link) => Qt.openUrlExternally(link)
                                 }
                             }

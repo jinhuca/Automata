@@ -34,6 +34,9 @@ Rectangle {
     }
 
     property string title: ""
+    property string appName: ""                  // app/page name shown bold on the left
+    property string documentName: ""             // current file name, shown after Import (req)
+    property bool documentModified: false         // adds a "•" marker beside the file name
     property string version: ""                  // shown dimmed between separators
     property string page: "visualizer"           // which window: visualizer (main) | help
     property string themeName: ""                // current UI theme (UiPalette.themeNames)
@@ -54,6 +57,7 @@ Rectangle {
     signal resizeRequested(int edges)   // top-border resize grip -> win.startSystemResize
     // Document actions (visualizer page) — moved here from the definition panel to
     // match graph_algo's title bar.
+    signal newRequested()                 // open a new, blank document window
     signal saveRequested()
     signal saveAsRequested()
     signal loadRequested()
@@ -138,7 +142,9 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
             smooth: true; mipmap: true
         }
-        Label { text: bar.title; color: _defs.titleText; font.pixelSize: 18; font.bold: true }
+        // App / page name only (the current file moved to the far right, after the
+        // document actions — see below).
+        Label { text: bar.appName; color: _defs.titleText; font.pixelSize: 18; font.bold: true }
 
         // Flexible middle region (version + Home + document actions): takes the
         // slack when wide and clips from the right when the window narrows, so the
@@ -173,19 +179,24 @@ Rectangle {
                     spacing: 8
 
                     ActionBtn {
+                        text: "New"
+                        onClicked: bar.newRequested()
+                        ToolTip.visible: hovered; ToolTip.text: "Open a new, blank document in its own window  (Ctrl+N)"
+                    }
+                    ActionBtn {
+                        text: "Open"
+                        onClicked: bar.loadRequested()
+                        ToolTip.visible: hovered; ToolTip.text: "Open a document in a new window…  (Ctrl+O)"
+                    }
+                    ActionBtn {
                         text: "Save"
                         onClicked: bar.saveRequested()
-                        ToolTip.visible: hovered; ToolTip.text: "Save the document"
+                        ToolTip.visible: hovered; ToolTip.text: "Save the document  (Ctrl+S)"
                     }
                     ActionBtn {
                         text: "Save As"
                         onClicked: bar.saveAsRequested()
                         ToolTip.visible: hovered; ToolTip.text: "Save to a new file…"
-                    }
-                    ActionBtn {
-                        text: "Load"
-                        onClicked: bar.loadRequested()
-                        ToolTip.visible: hovered; ToolTip.text: "Load a document…"
                     }
                     ActionBtn {
                         text: "Clear"
@@ -219,6 +230,40 @@ Rectangle {
                             MenuItem { text: "C++  (fsm::dfa)…"; onTriggered: bar.importRequested("cpp") }
                             MenuItem { text: "DOT  (Graphviz)…"; onTriggered: bar.importRequested("dot") }
                         }
+                    }
+                }
+
+                // Current file, moved here from the left (req): "—  <file> [•]".
+                // The name is width-capped and elided so a long path can't push the
+                // controls around; the "•" modified marker sits outside, always shown.
+                RowLayout {
+                    visible: bar.page === "visualizer" && bar.documentName.length > 0
+                    Layout.leftMargin: 10
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 6
+                    Label {
+                        text: "—"
+                        color: _defs.versionText
+                        font.pixelSize: 18; font.bold: true
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    Label {
+                        text: bar.documentName
+                        color: _defs.titleText
+                        font.pixelSize: 18; font.bold: true
+                        elide: Text.ElideMiddle
+                        Layout.maximumWidth: 260
+                        Layout.alignment: Qt.AlignVCenter
+                        ToolTip.visible: truncated && hoverArea.hovered
+                        ToolTip.text: bar.documentName
+                        HoverHandler { id: hoverArea }
+                    }
+                    Label {
+                        visible: bar.documentModified
+                        text: "•"
+                        color: _defs.titleText
+                        font.pixelSize: 18; font.bold: true
+                        Layout.alignment: Qt.AlignVCenter
                     }
                 }
             }

@@ -20,6 +20,12 @@ ApplicationWindow {
     // Which window this is — drives the title bar's document-action / help gates
     // (see TitleBar.qml).
     property string pageId: "visualizer"
+    // Title-bar labels: the app/page name (left, bold) and, on the visualizer, the
+    // current file (right, after the actions). appName defaults to the window title,
+    // so a window that only sets `title` (e.g. Help) still names itself.
+    property string appName: swin.title
+    property string documentName: ""
+    property bool documentModified: false
     // Shared theme state (fed in by the main window); the title bar displays these.
     property string themeName: ""
     property var themeNames: []
@@ -90,6 +96,9 @@ ApplicationWindow {
     header: TitleBar {
         id: bar
         title: swin.title
+        appName: swin.appName
+        documentName: swin.documentName
+        documentModified: swin.documentModified
         version: "v" + Qt.application.version
         page: swin.pageId
         themeName: swin.themeName
@@ -124,5 +133,22 @@ ApplicationWindow {
             cursorShape: Qt.SizeBDiagCursor; onPressed: swin.startSystemResize(Qt.LeftEdge | Qt.BottomEdge) }
         MouseArea { width: 12; height: 12; anchors { right: parent.right; bottom: parent.bottom }
             cursorShape: Qt.SizeFDiagCursor; onPressed: swin.startSystemResize(Qt.RightEdge | Qt.BottomEdge) }
+    }
+
+    // Thin themed border around the whole frameless window — including the custom
+    // title bar. Reparented to the window overlay (which spans header + content);
+    // a plain child of the window fills only the content area below the header, so
+    // the title bar would be left outside the frame. The overlay is created
+    // lazily, so the reparent happens on completion rather than as a binding.
+    // A plain Rectangle with no handler, so it never intercepts the title bar or
+    // the resize strips beneath it. Hidden when maximized, where it would sit
+    // flush against the screen edge.
+    Rectangle {
+        id: winBorder
+        anchors.fill: parent
+        color: "transparent"
+        border.color: Theme.panelBorder
+        border.width: swin._maxed ? 0 : 2
+        Component.onCompleted: winBorder.parent = Overlay.overlay
     }
 }

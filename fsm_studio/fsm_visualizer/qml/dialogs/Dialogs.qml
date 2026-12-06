@@ -59,9 +59,9 @@ Item {
         id: loadDlg
         fileMode: FileDialog.OpenFile
         nameFilters: ["FSM visualizer (*.json)"]
-        // The unsaved-changes guard runs BEFORE this picker opens (the window's
-        // Load wraps dlgs.load() in confirmUnsaved), so just load the chosen file.
-        onAccepted: dlgs.win.loadDocument(selectedFile)
+        // Open the chosen file in a new window (or reuse the current one when it's
+        // blank) — MS Word-style multi-document open; see VisualizerWindow.openFromDialog.
+        onAccepted: dlgs.win.openFromDialog(selectedFile)
     }
 
     // ---- export ----
