@@ -16,6 +16,23 @@
 #define APP_VERSION "0.0.0" // normally injected from the CMake project version
 #endif
 
+// Filter one benign, Qt-internal warning. Qt Quick (with the Quick3D view hosted in
+// the scene) emits "Updates can only be scheduled from GUI thread…" on window
+// resizes — notably when maximizing. It's harmless and outside our control, so we
+// drop exactly that line to keep the console clean and pass everything else through.
+static QtMessageHandler g_prevMsgHandler = nullptr;
+static void filterKnownBenignWarnings(QtMsgType type,
+                                      const QMessageLogContext &ctx,
+                                      const QString &msg)
+{
+    if (msg.contains(QLatin1String("Updates can only be scheduled from GUI thread")))
+        return;
+    if (g_prevMsgHandler)
+        g_prevMsgHandler(type, ctx, msg);
+    else
+        fprintf(stderr, "%s\n", qPrintable(qFormatLogMessage(type, ctx, msg)));
+}
+
 // Make the bundled brand font (SST) the default UI font. The faces are embedded in
 // the shared UiKit module's resources, so registering them here guarantees the app
 // renders identically on any machine regardless of which fonts are installed — the
@@ -100,6 +117,10 @@ static QPixmap makeSplashPixmap(qreal dpr)
 
 int main(int argc, char *argv[])
 {
+    // Drop the benign "Updates can only be scheduled from GUI thread" resize warning
+    // (see filterKnownBenignWarnings); everything else logs normally.
+    g_prevMsgHandler = qInstallMessageHandler(filterKnownBenignWarnings);
+
     // QApplication (not QGuiApplication) so we can use QSplashScreen from QtWidgets.
     QApplication app(argc, argv);
     // Identify the app so QSettings persists the last definition between runs.

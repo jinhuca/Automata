@@ -4,29 +4,47 @@ import QtQuick
 // Data for the FSM Knowledge workspace: a flat list of topics grouped by
 // `category`. Each article `body` is Markdown (rendered by KnowledgePage via
 // Text.MarkdownText). Example topics carry a `def` — the Σ/S/δ/s₀/F form fields
-// — so "Open in Visualizer" can build and run them. Content only; no logic.
+// — so "Open in Studio" can build and run them, and `exampleFiles` names the file
+// each one corresponds to (in the examples/ folder); opening uses that name as the
+// document's title so each example lives in exactly one window. Content only; no logic.
 QtObject {
+    // Example topic id -> the matching file in examples/ (basename). "Open in Studio"
+    // opens the example under this name, so repeat clicks raise the one window.
+    readonly property var exampleFiles: ({
+        "ex-even-ones": "even_number_of_ones.json",
+        "ex-ends-ab": "ends_with_ab.json",
+        "ex-div3": "divisible_by_three.json",
+        "ex-turnstile": "turnstile.json",
+        "ex-vending": "vending_machine.json",
+        "ex-tcp": "tcp_connection.json",
+        "ex-keypad": "keypad_lock.json",
+        "ex-nfa-ends-ab": "nfa_ends_with_ab.json",
+        "ex-nfa-contains-ab": "nfa_contains_ab.json",
+        "ex-nfa-eps": "nfa_eps_a_star_b_star.json",
+        "ex-nfa-eps-union": "nfa_eps_all_a_or_all_b.json",
+        "ex-nfa-substring-cat": "nfa_substring_cat.json",
+        "ex-nfa-file-ext": "nfa_file_ext_png_jpg.json",
+        "ex-nfa-second-last": "nfa_second_last_is_a.json",
+        "ex-conv-third-last": "third_last_is_a.json"
+    })
+
     readonly property var topics: [
         // ============================== Guide ==============================
         {
             id: "using-fsm-studio", category: "Guide", glyph: "●",
             title: "Using FSM Studio",
-            summary: "The Home launcher and the Designer / Visualizer / Knowledge windows.",
-            body: `**FSM Studio** is organised as a **Home launcher** plus three workspace
-            windows that open independently. They all share one live machine, so a change in
-            one window is reflected in the others.
+            summary: "Document windows (define · visualize · run) and the Knowledge window.",
+            body: `**FSM Studio** edits one machine per **document window**. Like a text
+            editor, you can keep several open at once — one per \`.json\` file — using **New**
+            (Ctrl+N) and **Open** (Ctrl+O) in the title bar; each window's title shows its
+            file, and a file can be open in only one window at a time.
 
-            ## Home
-            The launcher. Click a card to open that workspace; each opens in its own window
-            (click again just brings it to the front). Every window has a **Home** button in
-            its title bar to bring the launcher back.
-
-            ## FSM Designer — define the machine
-            Author the automaton here: the **Symbols (Σ)**, **States (S)**, **Transitions
-            (δ)**, **Initial state (s₀)**, **Final/accept states (F)** and optional state
-            actions. δ may be **nondeterministic** — repeat a \`(from, symbol)\` for several
-            targets, or use \`ε\` for an empty-string move — and the studio labels the result
-            **DFA** or **NFA** automatically. Press **Build / Update** to (re)build.
+            ## Define the machine
+            The left **Build** tab holds the definition: **Symbols (Σ)**, **States (S)**,
+            **Transitions (δ)**, **Initial state (s₀)**, **Final/accept states (F)** and
+            optional state actions. δ may be **nondeterministic** — repeat a \`(from, symbol)\`
+            for several targets, or use \`ε\` for an empty-string move — and the studio labels
+            the result **DFA** or **NFA** automatically. Press **Build / Update** to (re)build.
 
             By default the parser is **permissive**: it quietly repairs small slips — an
             undeclared state or symbol named in a transition is added, and a malformed or
@@ -37,35 +55,35 @@ QtObject {
             every offending item is listed, and a genuine **NFA** (nondeterminism or
             ε-moves) still builds in either mode. Either way, the exact **Transitions** and
             **State actions** lines each message refers to are underlined in place — red for
-            errors, amber for warnings. When a build is blocked, nothing is run — the canvas
-            shows **Invalid build** and the Steps buttons disappear until you fix the listed
-            issues and build again.
+            errors, amber for warnings. When a build is blocked, nothing is run — the run bar
+            shows **Invalid build** until you fix the listed issues and build again.
 
-            The title bar holds the document actions: **Save**, **Save As**, **Load**,
-            **Clear** and **Import** (C++ / DOT).
+            ## Visualize, run and style
+            The **canvas** (2D or 3D) draws the machine and updates live as you edit. Build the
+            input **word** — type it in Build ▸ **Run**, or click symbols in the **Log ▸
+            Steps** pane to append them — then use the on-canvas transport (restart · step
+            back · play/pause · step forward) to trace it. The run bar shows the **current
+            step**, the **active state(s)** and an **accept dot** (green = accepting, red =
+            not); the per-step **Run Trace** and the **Activity** log live in the **Log** tab.
+            The **Style** tab holds the appearance controls (2D/3D, lock, zoom, fit, re-layout,
+            grid/actions/legend, colours, sizes, edge and token style). It runs both DFAs and
+            NFAs (several states can be lit at once).
 
-            ## FSM Visualizer — view, run and style
-            Shows the machine the Designer built — build there and the diagram here updates
-            live. The **left panel** holds the visual-style controls (2D/3D, lock, zoom, fit,
-            re-layout, grid/actions/legend, colours, state size, edge and token style). The
-            **canvas** carries the run controls: build the input **word** — type it in the
-            Build panel's **Run** field, or click symbols in the **Steps** palette to append
-            them — then use the transport (restart · step back · play/pause · step forward)
-            to trace it. The word shows as **chips** (click one to jump there; × removes it),
-            with the **active state(s)**, acceptance, trace and transition log shown on-canvas. It runs
-            both DFAs and NFAs (several states can be lit at once). The title bar's
-            **Export** produces C++ (as \`std::string\` or a generated \`enum class\`),
-            DOT, PNG or SVG.
+            ## Documents
+            The title bar holds the document actions: **New**, **Open**, **Save**, **Save
+            As**, **Clear**, **Export** (C++ as \`std::string\` or a generated \`enum class\`,
+            DOT, PNG, SVG) and **Import** (C++ / DOT).
 
             ## FSM Knowledge
-            These reference pages — the theory of finite automata, DFA vs NFA, the
-            NFA→DFA construction, applications, and worked **Examples** you can send straight
-            to the Studio with **Open in Studio**.
+            This reference — the theory of finite automata, DFA vs NFA, the NFA→DFA
+            construction, applications, and worked **Examples** you can send straight to a
+            document window with **Open in Studio**. It opens as a single window alongside
+            your documents; closing the last window (a document *or* Knowledge) exits the app.
 
             ## Tips
-            - The light/dark **theme** picker is in every title bar and applies to all windows.
-            - **Undo / redo** (Ctrl+Z / Ctrl+Y) and the canvas layout live with the Visualizer.
-            - Your work is auto-saved between sessions and restored on the next launch.`
+            - The **theme** picker is in every title bar and applies to all windows.
+            - **Undo / redo** (Ctrl+Z / Ctrl+Y) and the canvas layout live with each document.
+            - Open windows are auto-saved between sessions and restored on the next launch.`
         },
         // ============================== Overview ==============================
         {
@@ -202,7 +220,7 @@ QtObject {
             id: "run-nfa", category: "DFA & NFA", glyph: "●",
             title: "Build & run an NFA in the Studio",
             summary: "ε-moves, nondeterminism, the active set, and Convert to DFA.",
-            body: `The Designer and Visualizer accept NFAs directly — there is **no mode switch**.
+            body: `FSM Studio accepts NFAs directly — there is **no mode switch**.
             The Studio detects determinism from the definition and shows a **DFA** or **NFA**
             badge next to **Build / Update**.
 

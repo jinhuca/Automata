@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "0, 1",
+        "states": "even, odd",
+        "transitions": "even, 0, even\neven, 1, odd\nodd, 0, odd\nodd, 1, even",
+        "initial": "even",
+        "accept": "even"
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "1 0 1"
+    }
+}

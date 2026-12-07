@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "0, 1",
+        "states": "r0, r1, r2",
+        "transitions": "r0, 0, r0\nr0, 1, r1\nr1, 0, r2\nr1, 1, r0\nr2, 0, r1\nr2, 1, r2",
+        "initial": "r0",
+        "accept": "r0"
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "1 1 0"
+    }
+}

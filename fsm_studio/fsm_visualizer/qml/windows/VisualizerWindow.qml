@@ -21,13 +21,17 @@ StudioWindow {
     id: vwin
     pageId: "visualizer"
     // OS / taskbar title carries the document so each window is identifiable (req 1):
-    // "<file or Untitled> [•]  —  FSM Studio".
-    title: (vwin.currentFileName() || "Untitled") + (vwin.modified ? "  •" : "") + "   —   FSM Studio"
-    // Title-bar labels: the app name on the left, the file name on the right (after
+    // "<file / example / Untitled> [•]  —  FSM Studio".
+    title: (vwin.displayName() || "Untitled") + (vwin.modified ? " *" : "") + "   —   FSM Studio"
+    // Title-bar labels: the app name on the left, the document name on the right (after
     // the Import action) with a modified marker.
     appName: "FSM Studio"
-    documentName: vwin.currentFileName() || "Untitled"
+    documentName: vwin.displayName() || "Untitled"
     documentModified: vwin.modified
+    // An unsaved Knowledge example (named but not bound to a file): the title bar
+    // shows an "example" tag so the first Save opening Save As isn't a surprise.
+    readonly property bool isExample: vwin.exampleName.length > 0 && vwin.currentFile.length === 0
+    documentIsExample: vwin.isExample
     width: 1200
     height: 820
 
@@ -54,6 +58,9 @@ StudioWindow {
 
     // Path (URL string) of the document last saved or loaded; "" if none.
     property string currentFile: ""
+    // Name of the Knowledge example loaded into this (unsaved) window, if any — drives
+    // the title/dedup when there's no saved file. Cleared once a real file is saved/loaded.
+    property string exampleName: ""
     property bool modified: false        // in-app state has diverged from the saved file
     property bool _applying: false       // suppresses change tracking while (re)loading
     property bool _ready: false          // true once startup has fully settled
@@ -70,10 +77,23 @@ StudioWindow {
     function currentFileName() {
         return currentFile.length ? decodeURIComponent(currentFile.toString().split('/').pop()) : ""
     }
+    // Title / identity: the saved file name, else the loaded example name, else "".
+    function displayName() { return vwin.currentFileName() || vwin.exampleName }
 
-    // A fresh, unsaved document — no file and no edits. Opening a file reuses such a
-    // window (MS Word-style) instead of spawning another empty one.
-    function isBlank() { return vwin.currentFile.length === 0 && !vwin.modified }
+    // A fresh, unsaved document — no file, no example, no edits. Opening a file (or an
+    // example) reuses such a window instead of spawning another empty one.
+    function isBlank() {
+        return vwin.currentFile.length === 0 && vwin.exampleName.length === 0 && !vwin.modified
+    }
+
+    // Load a Knowledge example as a named, unsaved document: reuse openDefinition, then
+    // tag it with the example file name (for the title + single-window dedup in Main).
+    // Not marked modified — it's a pristine example until the user edits it.
+    function openExample(def, name) {
+        vwin.openDefinition(def)
+        vwin.exampleName = name || ""
+        vwin.modified = false
+    }
 
     // Append a symbol to the run word and advance onto it. Used by the Log pane's
     // Steps chips (the run word lives in `graph`, the single source of truth); mirrors
@@ -242,6 +262,7 @@ StudioWindow {
         graph.runWord = def.word || ""                 // ...and a preloaded run word
         graph.clearAbbrev()         // a fresh machine: no carried-over display aliases
         vwin.currentFile = ""       // a fresh, unsaved machine from the library
+        vwin.exampleName = ""       // openExample re-tags; a bare call resets the name
         vwin.rebuild()
         ctl.loadWord(def.word || "")
     }
@@ -256,6 +277,7 @@ StudioWindow {
             ok = applyDocument(vwin.startSession)
             if (ok) {
                 vwin.currentFile = vwin.startSession.file || ""
+                vwin.exampleName = vwin.startSession.exampleName || ""
                 vwin.modified = !!vwin.startSession.modified
                 vwin.restoreGeometry(vwin.startSession.window)   // reopen where it was
             }
@@ -273,7 +295,9 @@ StudioWindow {
         Qt.callLater(function () { vwin._ready = true })
     }
     onClosing: function (close) {        // confirm before losing unsaved changes
-        if (vwin.modified && !vwin._forceClose) {
+        // Skip the guard for a read-only example (no file to save back to — the user
+        // must Save As to keep edits, so closing just drops them, no prompt).
+        if (vwin.modified && !vwin.isExample && !vwin._forceClose) {
             close.accepted = false
             // Save first-then-close, vs Discard (drop this document so it isn't
             // restored). Both proceed to close; the flag tells Main which it was.
@@ -494,6 +518,7 @@ StudioWindow {
     function saveDocument(url) {
         ctl.saveToFile(url, documentData())
         vwin.currentFile = "" + url
+        vwin.exampleName = ""         // now a real saved file, not an example
         vwin.modified = false
         autosaveSession()
         if (vwin._savePending) Qt.callLater(vwin._finishSaveProceed)
@@ -512,12 +537,14 @@ StudioWindow {
         ctl.clearAll()
         ctl.loadWord("")
         vwin.currentFile = ""
+        vwin.exampleName = ""
     }
 
     function loadDocument(url) {
         if (!applyDocument(ctl.loadFromFile(url)))
             return false
         vwin.currentFile = "" + url
+        vwin.exampleName = ""         // a real file now, not an example
         vwin.modified = false
         autosaveSession()
         return true
@@ -558,6 +585,7 @@ StudioWindow {
     function sessionDocument() {
         var d = documentData()
         d.file = vwin.currentFile
+        d.exampleName = vwin.exampleName
         d.modified = vwin.modified
         return d
     }
@@ -989,31 +1017,8 @@ StudioWindow {
                                         }
                                     }
 
-                                    // Run scenario — the input word fed to the machine. Persisted with the
-                                    // file but NOT part of the formal definition (Σ/S/δ/s₀/F); kept here as a
-                                    // roomy editor, mirrored by the canvas Run chips + Steps palette.
-                                    Label { text: "Run word  (input to feed the machine; space- or comma-separated)"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                    Frame {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 70
-                                        background: Rectangle { color: Theme.panelBg; border.color: Theme.panelBorder; radius: 6 }
-                                        ScrollView {
-                                            anchors.fill: parent
-                                            clip: true
-                                            TextArea {
-                                                id: runWordArea
-                                                WheelHandler { enabled: !runWordArea.activeFocus; onWheel: function (ev) { vwin.scrollBuildPane(ev.angleDelta.y) } }
-                                                color: Theme.textPrimary
-                                                wrapMode: TextEdit.WordWrap
-                                                placeholderText: "e.g. Prepare ChargeComplete"
-                                                text: graph.runWord
-                                                // Live edit -> update the shared run word + reload (rewinds to start).
-                                                onTextChanged: if (activeFocus && text !== graph.runWord) { graph.runWord = text; ctl.loadWord(text) }
-                                                // Re-sync when the word changes elsewhere (canvas chips/palette, Clear, load).
-                                                Connections { target: graph; function onRunWordChanged() { if (!runWordArea.activeFocus && runWordArea.text !== graph.runWord) runWordArea.text = graph.runWord } }
-                                            }
-                                        }
-                                    }
+                                    // (The Run word editor moved to the Log tab — see LogPanel's
+                                    //  "Run word" field — so the input, Steps, trace and transport sit together.)
 
                                     // ── Display aliases (UI-only; NOT part of the definition). Shown on
                                     //    the canvas in place of the full name/symbol and keyed under the
@@ -1203,7 +1208,7 @@ StudioWindow {
                     StylePanel { gv: graph; gv3: graph3d; use3D: vwin.use3D }
 
                     // ----- Log tab: per-step run trace + muted activity events -----
-                    LogPanel { ctl: ctl; win: vwin }
+                    LogPanel { ctl: ctl; win: vwin; graph: graph }
                 }   // end StackLayout
             }   // end ZoomPane (control pane)
         }   // end control panel

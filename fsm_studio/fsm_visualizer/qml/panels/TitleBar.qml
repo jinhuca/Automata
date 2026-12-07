@@ -36,7 +36,8 @@ Rectangle {
     property string title: ""
     property string appName: ""                  // app/page name shown bold on the left
     property string documentName: ""             // current file name, shown after Import (req)
-    property bool documentModified: false         // adds a "•" marker beside the file name
+    property bool documentModified: false         // adds a "*" unsaved-changes marker beside the file name
+    property bool documentIsExample: false        // an unsaved Knowledge example (shows an "example" tag)
     property string version: ""                  // shown dimmed between separators
     property string page: "visualizer"           // which window: visualizer (main) | help
     property string themeName: ""                // current UI theme (UiPalette.themeNames)
@@ -190,8 +191,13 @@ Rectangle {
                     }
                     ActionBtn {
                         text: "Save"
+                        // An unsaved example is a read-only template — Save is disabled;
+                        // use Save As to keep your own copy.
+                        enabled: !bar.documentIsExample
                         onClicked: bar.saveRequested()
-                        ToolTip.visible: hovered; ToolTip.text: "Save the document  (Ctrl+S)"
+                        ToolTip.visible: hovered
+                        ToolTip.text: bar.documentIsExample ? "Examples are read-only — use Save As"
+                                                            : "Save the document  (Ctrl+S)"
                     }
                     ActionBtn {
                         text: "Save As"
@@ -233,9 +239,9 @@ Rectangle {
                     }
                 }
 
-                // Current file, moved here from the left (req): "—  <file> [•]".
+                // Current file, moved here from the left (req): "—  <file> [*]".
                 // The name is width-capped and elided so a long path can't push the
-                // controls around; the "•" modified marker sits outside, always shown.
+                // controls around; the "*" unsaved-changes marker sits outside.
                 RowLayout {
                     visible: bar.page === "visualizer" && bar.documentName.length > 0
                     Layout.leftMargin: 10
@@ -260,10 +266,31 @@ Rectangle {
                     }
                     Label {
                         visible: bar.documentModified
-                        text: "•"
+                        text: "*"                       // unsaved changes
                         color: _defs.titleText
                         font.pixelSize: 18; font.bold: true
                         Layout.alignment: Qt.AlignVCenter
+                        ToolTip.visible: markHover.hovered
+                        ToolTip.text: "Unsaved changes"
+                        HoverHandler { id: markHover }
+                    }
+                    // Unsaved Knowledge example: an orange tag so it's clear this is a
+                    // read-only template — Save is disabled; use Save As.
+                    Rectangle {
+                        visible: bar.documentIsExample
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitHeight: 18
+                        implicitWidth: exLabel.implicitWidth + 14
+                        radius: 9
+                        color: Qt.rgba(0.916, 0.345, 0.047, 0.12)   // #ea580c @ 12%
+                        border.color: "#ea580c"; border.width: 1
+                        Label {
+                            id: exLabel
+                            anchors.centerIn: parent
+                            text: "example"
+                            color: "#ea580c"
+                            font.pixelSize: 11; font.bold: true
+                        }
                     }
                 }
             }

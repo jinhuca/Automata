@@ -8,8 +8,8 @@
         "transitions": "CatheterDisconnected, CatheterConnected, SystemReady\nSystemReady, Prepare, Charging\nCharging, ChargeComplete, Charged\nCharged, Pace, PaceCapture\nPaceCapture, Confirm, AblateReady\nCharged, Confirm, AblateReady\nAblateReady, Deliver, AblateActive\nAblateActive, AblateComplete, AblateComplete\nAblateComplete, CooldownStart, Cooldown\nCooldown, CooldownComplete, Charged\nCooldown, Standby, SystemReady\nCharged, ChargedTimeout, SystemReady\nAblateReady, AblateReadyTimeout, Charged\nPaceCapture, Abort, Charged\nAblateReady, Abort, Charged\nAblateActive, Abort, Charged\nSystemReady, CatheterDisconnected, CatheterDisconnected\nCharging, CatheterDisconnected, CatheterDisconnected\nCharged, CatheterDisconnected, CatheterDisconnected\nAblateReady, CatheterDisconnected, CatheterDisconnected\nCatheterDisconnected, Fault, CatheterDisconnected\nSystemReady, Fault, SystemReady\nCharging, Fault, SystemReady\nCharged, Fault, SystemReady\nPaceCapture, Fault, SystemReady\nAblateReady, Fault, SystemReady\nAblateActive, Fault, SystemReady\nAblateComplete, Fault, SystemReady\nCooldown, Fault, SystemReady"
     },
     "run": {
-        "stepInterval": 550,
-        "word": "CatheterConnected Prepare ChargeComplete Pace Confirm Deliver AblateComplete CooldownStart Standby\n CatheterDisconnected CatheterConnected Prepare CatheterConnected CatheterConnected CatheterConnected"
+        "stepInterval": 330,
+        "word": "CatheterConnected \nPrepare \nChargeComplete \nPace \nConfirm \nDeliver \nAblateComplete \nCooldownStart \nStandby\nCatheterDisconnected"
     },
     "ui": {
         "locked": false,
@@ -301,9 +301,9 @@
         "tokenStyle": "chevron"
     },
     "window": {
-        "height": 1045,
-        "width": 1933,
-        "x": -1015,
-        "y": -2167
+        "height": 920,
+        "width": 2293,
+        "x": 0,
+        "y": 0
     }
 }

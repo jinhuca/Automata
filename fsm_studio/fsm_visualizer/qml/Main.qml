@@ -183,7 +183,46 @@ Item {
             app.saveSessions()   // persist the windows that remain (w excluded)
         }
         Qt.callLater(function () { if (w) w.destroy() })
-        if (ws.length === 0) Qt.quit()
+        app.maybeQuit()
+    }
+
+    // Quit only when the LAST window is gone — counting the Knowledge window too, so
+    // closing all document windows while Knowledge stays open keeps the app alive
+    // (and vice-versa). Called after any window (document or Knowledge) closes.
+    function maybeQuit() {
+        if (app.windows.length === 0 && !helpWin.visible)
+            Qt.quit()
+    }
+
+    // The document window currently showing Knowledge example `name`, if any.
+    function windowForExample(name) {
+        if (!name) return null
+        for (var i = 0; i < app.windows.length; i++)
+            if (app.windows[i].exampleName === name) return app.windows[i]
+        return null
+    }
+
+    // Open a Knowledge example (from the Help window) in ONE titled window: if that
+    // example is already open, raise it; otherwise reuse a blank, unsaved window (or
+    // make one), load the definition, and name the window after the example file.
+    function openExample(def, name) {
+        var existing = app.windowForExample(name)
+        if (existing) {
+            if (existing.visibility === Window.Minimized) existing.showNormal()
+            else if (!existing.visible) existing.show()
+            existing.raise(); existing.requestActivate()
+            return existing
+        }
+        var w = null
+        for (var i = 0; i < app.windows.length; i++)
+            if (app.windows[i].isBlank()) { w = app.windows[i]; break }
+        if (!w) w = app.makeWindow({ app: app, sessionId: app._nextId++, startBlank: true })
+        if (w) {
+            w.openExample(def, name)
+            w.show(); w.raise(); w.requestActivate()
+        }
+        app.saveSessions()
+        return w
     }
 
     // Persist the full working state of every open document for next-launch restore.
@@ -198,9 +237,11 @@ Item {
     }
 
     // ===== Help: the FSM Knowledge reference as a modeless, singleton window =====
-    // One instance for the whole app (shown/raised on demand; closing it leaves the
-    // app running). Shares the app theme/accent; its "Open in Visualizer" deep-link
-    // loads the definition into a fresh document window.
+    // One instance for the whole app (shown/raised on demand). It counts as a window
+    // for the app's lifetime: closing a document window while Knowledge is open keeps
+    // the app alive, and closing Knowledge quits only if no document window remains.
+    // Shares the app theme/accent; its "Open in Studio" deep-link opens the example
+    // (by name) in a single document window.
     HelpWindow {
         id: helpWin
         transientParent: null
@@ -211,10 +252,9 @@ Item {
         onThemeSelected: (name) => app.setTheme(name)
         onAccentPickRequested: app.pickAccent()
         onAccentResetRequested: app.resetAccent()
-        onOpenInVisualizerRequested: (def) => {
-            var w = app.newWindow()
-            if (w) { w.openDefinition(def); w.raise(); w.requestActivate() }
-        }
+        onOpenInVisualizerRequested: (def, name) => app.openExample(def, name)
+        // Closing Knowledge hides it; quit if it was the last window open.
+        onClosing: Qt.callLater(app.maybeQuit)
     }
     function openHelp() { helpWin.show(); helpWin.raise(); helpWin.requestActivate() }
 
@@ -231,12 +271,14 @@ Item {
         if (sessionStore.data && sessionStore.data.length) {
             try {
                 var arr = JSON.parse(sessionStore.data)
-                var seen = ({})   // files already restored — one window per file
+                var seen = ({})   // one window per file / per example
                 for (var i = 0; i < arr.length; i++) {
-                    var f = (arr[i] && arr[i].file) ? ("" + arr[i].file).toLowerCase() : ""
-                    if (f.length && seen[f]) continue
-                    if (f.length) seen[f] = true
-                    var w = app.makeWindow({ app: app, sessionId: app._nextId++, startSession: arr[i] })
+                    var s = arr[i] || ({})
+                    var key = s.file ? ("" + s.file).toLowerCase()
+                            : (s.exampleName ? ("ex:" + s.exampleName) : "")
+                    if (key.length && seen[key]) continue
+                    if (key.length) seen[key] = true
+                    var w = app.makeWindow({ app: app, sessionId: app._nextId++, startSession: s })
                     if (w) { w.show(); restored++ }
                 }
             } catch (e) { restored = 0 }

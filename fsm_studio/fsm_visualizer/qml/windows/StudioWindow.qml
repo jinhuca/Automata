@@ -26,6 +26,7 @@ ApplicationWindow {
     property string appName: swin.title
     property string documentName: ""
     property bool documentModified: false
+    property bool documentIsExample: false
     // Shared theme state (fed in by the main window); the title bar displays these.
     property string themeName: ""
     property var themeNames: []
@@ -61,6 +62,11 @@ ApplicationWindow {
     // report Window.Maximized); Qt maximizes to the current monitor's work area.
     property bool _maxed: false
     function toggleMaximize() {
+        // Prefer the native toggle (Windows): it maximizes on the monitor the window
+        // is actually on, and _maxed follows via WindowChrome.maximizedChanged. Fall
+        // back to Qt on other platforms.
+        if (WindowChrome.toggleMaximize(swin))
+            return
         if (swin._maxed) { swin.showNormal(); swin._maxed = false }
         else { swin.showMaximized(); swin._maxed = true }
     }
@@ -114,6 +120,7 @@ ApplicationWindow {
         appName: swin.appName
         documentName: swin.documentName
         documentModified: swin.documentModified
+        documentIsExample: swin.documentIsExample
         version: "v" + Qt.application.version
         page: swin.pageId
         themeName: swin.themeName

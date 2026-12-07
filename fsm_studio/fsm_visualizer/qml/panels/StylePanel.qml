@@ -85,6 +85,9 @@ Item {
         clip: true
         contentWidth: availableWidth
         ColumnLayout {
+            anchors.fill: parent
+            // anchors.leftMargin: 10; anchors.rightMargin: 10
+            anchors.margins: 10
             width: root.width
             spacing: 8
 
@@ -96,7 +99,7 @@ Item {
 
                 SectionLabel { text: "Colours" }
                 Flow {
-                    Layout.fillWidth: true; spacing: 12
+                    Layout.fillWidth: true; spacing: 12;
                     Swatch2 { swatch: root.gv.initialColor; label: "init";   role: "initial"; tip: "Initial-state marker (entry arrow)" }
                     Swatch2 { ring: true; swatch: root.gv.acceptColor; label: "accept"; role: "accept"; tip: "Accepting-state ring" }
                     Swatch2 { swatch: root.gv.currentColor; label: "active"; role: "current"; tip: "Active state during a run" }

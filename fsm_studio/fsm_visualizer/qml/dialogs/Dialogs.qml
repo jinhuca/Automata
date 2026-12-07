@@ -43,7 +43,10 @@ Item {
     // Save As: always prompt, prefilled with the current file (so it defaults to
     // the original name). Direct "Save" (no prompt) lives in the window.
     function saveAs() {
+        // Prefill with the current file, or — for an unsaved Knowledge example — its
+        // example file name, so saving it is just "pick a folder".
         if (dlgs.win.currentFile.length) saveDlg.selectedFile = dlgs.win.currentFile
+        else if (dlgs.win.exampleName && dlgs.win.exampleName.length) saveDlg.selectedFile = dlgs.win.exampleName
         saveDlg.open()
     }
     function load() { loadDlg.open() }

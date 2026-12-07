@@ -14,9 +14,10 @@ import UiKit
 Item {
     id: page
 
-    // Emitted by an Example topic's "Open in Visualizer" button; the window loads
-    // the definition into the form and switches to the Visualizer.
-    signal openInVisualizerRequested(var def)
+    // Emitted by an Example topic's "Open in Studio" button. `name` is the example's
+    // file name (see KnowledgeContent.exampleFiles) so the controller opens it in a
+    // single, titled window rather than a new "Untitled" one each time.
+    signal openInVisualizerRequested(var def, string name)
 
     KnowledgeContent { id: kb }
 
@@ -295,10 +296,13 @@ Item {
                     contentWidth: availableWidth
 
                     ColumnLayout {
-                        width: parent.width
+                        // Inset the article from the frame edges (left/right breathing room).
+                        readonly property int hMargin: 24
+                        x: hMargin
+                        width: parent.width - 2 * hMargin
                         spacing: 10
 
-                        // Title + (for examples) deep-link into the Visualizer.
+                        // Title + (for examples) deep-link into the Studio.
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 10
@@ -319,7 +323,9 @@ Item {
                                 visible: !!(page.current && page.current.def)
                                 text: "Open in Studio"
                                 highlighted: true
-                                onClicked: if (page.current && page.current.def) page.openInVisualizerRequested(page.current.def)
+                                onClicked: if (page.current && page.current.def)
+                                               page.openInVisualizerRequested(page.current.def,
+                                                                              kb.exampleFiles[page.current.id] || "")
                             }
                         }
 
@@ -360,7 +366,7 @@ Item {
                                     Layout.fillWidth: true
                                     // full line before a block; half line between two bullets.
                                     Layout.topMargin: index === 0 ? 0
-                                                                  : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
+                                        : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
                                     text: modelData.text
                                     textFormat: TextEdit.MarkdownText
                                     wrapMode: TextEdit.WordWrap

@@ -31,6 +31,12 @@ class WindowChrome : public QObject, public QAbstractNativeEventFilter {
   // window first becomes visible so its native handle exists; safe to call again.
   Q_INVOKABLE void enableSnap(QObject* window);
 
+  // Maximize/restore `window` through the native path so it lands on the monitor the
+  // window is actually on (Qt's showMaximized() can target a stale QScreen after the
+  // window is dragged across monitors). Returns true if it handled it (Windows); the
+  // caller should fall back to Qt's showMaximized/showNormal when false (non-Windows).
+  Q_INVOKABLE bool toggleMaximize(QObject* window);
+
   bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
 
  signals:

@@ -15,13 +15,14 @@ Item {
     id: root
     property var ctl       // FsmViewModel
     property var win       // VisualizerWindow (used by the Steps chips -> appendRunToken)
+    property var graph     // GraphView2D — owns the shared run word (the Run word editor below)
 
     // Persist the user-dragged proportions of the Run Trace / Activity / Steps
     // sections across sessions (same "panels" group the window's other splits use).
     Settings {
         id: logLayout
         category: "panels"
-        property var logSplit
+        property var logSplitV2    // 4-region layout (Run word · Run Trace · Activity · Steps)
     }
 
     // Uniform width for every Steps chip: symbol names are unbounded (and the alias
@@ -127,17 +128,17 @@ Item {
         ToolTip.visible: hovered; ToolTip.text: sym + "  ·  append to the run word"
     }
 
-    // Run Trace / Activity / Steps share the tab via draggable dividers; the user's
-    // dragged sizes are saved and restored (see logLayout above).
+    // Run word · Run Trace · Activity · Steps — all four stack in one vertical
+    // SplitView so every section is resizable; the dragged sizes are saved/restored.
     SplitView {
         id: logSplit
         anchors.fill: parent
         anchors.margins: 8
         orientation: Qt.Vertical
-        Component.onCompleted: if (logLayout.logSplit !== undefined) restoreState(logLayout.logSplit)
-        onResizingChanged: if (!resizing) logLayout.logSplit = saveState()
+        Component.onCompleted: if (logLayout.logSplitV2 !== undefined) restoreState(logLayout.logSplitV2)
+        onResizingChanged: if (!resizing) logLayout.logSplitV2 = saveState()
 
-        // Themed grab bar between the two regions.
+        // Themed grab bar between regions.
         handle: Rectangle {
             id: splitHandle
             implicitWidth: 14
@@ -149,6 +150,46 @@ Item {
                 anchors.centerIn: parent
                 width: 36; height: 2; radius: 1
                 color: splitHandle.held ? "#2563eb" : (splitHandle.active ? "#cbd5e1" : Theme.panelBorder)
+            }
+        }
+
+        // ===== Run word region — the input fed to the machine (drives the transport) =====
+        ColumnLayout {
+            SplitView.preferredHeight: 92
+            SplitView.minimumHeight: 60
+            spacing: 6
+
+            Label { text: "Run word"; color: Theme.textPrimary; font.bold: true; font.pixelSize: 13 }
+            Frame {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                padding: 2
+                background: Rectangle { color: Theme.canvasBg; border.color: Theme.panelBorder; radius: 6 }
+                ScrollView {
+                    anchors.fill: parent
+                    clip: true
+                    TextArea {
+                        id: runWordArea
+                        enabled: !!root.graph
+                        color: Theme.textPrimary
+                        wrapMode: TextEdit.WordWrap
+                        placeholderText: "e.g. Prepare ChargeComplete"
+                        text: root.graph ? root.graph.runWord : ""
+                        // Live edit -> update the shared run word + reload (rewinds to start).
+                        onTextChanged: if (activeFocus && root.graph && text !== root.graph.runWord) {
+                                           root.graph.runWord = text
+                                           if (root.ctl) root.ctl.loadWord(text)
+                                       }
+                        // Re-sync when the word changes elsewhere (Steps chips, Clear, load).
+                        Connections {
+                            target: root.graph
+                            function onRunWordChanged() {
+                                if (!runWordArea.activeFocus && root.graph && runWordArea.text !== root.graph.runWord)
+                                    runWordArea.text = root.graph.runWord
+                            }
+                        }
+                    }
+                }
             }
         }
 
