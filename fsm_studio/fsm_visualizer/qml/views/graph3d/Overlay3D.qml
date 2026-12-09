@@ -425,6 +425,130 @@ Item {
     // canvas into the Log pane's "Steps" section; see LogPanel.qml. appendRunToken()
     // is still the shared append-and-advance entry point, now driven from that pane.)
 
+    // ===================== Input tape (read-head strip, above the Run pane) =============
+    // The same teaching aid as the 2D canvas (Overlay2D): the loaded word laid out as a
+    // tape of cells with a read head (▾) on the symbol about to be consumed. Cells left
+    // of the head are already read (dimmed); cells to the right are pending; a trailing
+    // ⊣ end-marker lights green/red once the last symbol is read. Click any cell to
+    // scrub there. Follows the Run pane (anchored above it). Shown only while a word is
+    // loaded.
+    Rectangle {
+        id: tapePane
+        visible: view.overlaysVisible && view.ctl && view.ctl.built && view.ctl.runLen > 0
+        z: 61; radius: 8; height: view.paneH
+        color: view.colPaneBg; border.color: view.colPaneBorder; border.width: 1
+        readonly property int cur: view.ctl ? view.ctl.runCursor : 0
+        readonly property int len: view.ctl ? view.ctl.runLen : 0
+        readonly property bool atEnd: cur >= len
+        width: Math.min(tapeContent.width + 20, view.width - 24)
+        anchors.horizontalCenter: runPane.horizontalCenter
+        y: runPane.y - height - 6
+        // Actual content-space geometry of the read-head cell, reported by the head
+        // delegate, so auto-scroll follows the exact cell and keeps it on screen.
+        property real headX: 0
+        property real headW: 0
+        function ensureHeadVisible() {
+            if (tapePane.atEnd) {                       // past the last symbol → reveal the ⊣ marker
+                tapeFlick.contentX = Math.max(0, tapeContent.width - tapeFlick.width)
+                return
+            }
+            var left = tapePane.headX, right = left + tapePane.headW
+            if (left < tapeFlick.contentX)
+                tapeFlick.contentX = Math.max(0, left - 12)
+            else if (right > tapeFlick.contentX + tapeFlick.width)
+                tapeFlick.contentX = Math.min(Math.max(0, tapeContent.width - tapeFlick.width),
+                                              right - tapeFlick.width + 12)
+        }
+        onHeadXChanged: ensureHeadVisible()
+        onCurChanged: Qt.callLater(ensureHeadVisible)
+        // While the pointer is over the tape, suppress the scene orbit so a horizontal
+        // drag scrolls the tape (Flickable) instead of rotating the camera — matching
+        // the 2D canvas, where the word can be dragged back and forth.
+        onVisibleChanged: if (!visible) view.tapeHot = false
+        HoverHandler { onHoveredChanged: view.tapeHot = hovered }
+
+        Flickable {
+            id: tapeFlick
+            anchors.fill: parent; anchors.margins: 6
+            contentWidth: tapeContent.width; contentHeight: height
+            clip: true; boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.HorizontalFlick
+            Row {
+                id: tapeContent
+                height: parent.height; spacing: 4
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "input"; color: view.colMuted; font.pixelSize: 10
+                    rightPadding: 4
+                }
+                Repeater {
+                    model: view.ctl ? view.ctl.runTape : []
+                    delegate: Rectangle {
+                        id: cell
+                        required property int index
+                        required property string modelData
+                        readonly property bool consumed: index < tapePane.cur
+                        readonly property bool head: index === tapePane.cur
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(22, cellText.implicitWidth + 12); height: view.btnH - 4
+                        radius: 4
+                        color: consumed ? Qt.rgba(view.colLabel.r, view.colLabel.g, view.colLabel.b, 0.10)
+                                        : (head ? Qt.rgba(view.colToken.r, view.colToken.g, view.colToken.b, 0.18)
+                                                : "transparent")
+                        border.color: head ? view.colToken
+                                           : (consumed ? Qt.rgba(view.colLabel.r, view.colLabel.g, view.colLabel.b, 0.25)
+                                                       : view.colPaneBorder)
+                        border.width: head ? 2 : 1
+                        // Report geometry to the tape while this cell is the head.
+                        onHeadChanged: if (head) { tapePane.headX = x; tapePane.headW = width }
+                        onXChanged: if (head) tapePane.headX = x
+                        onWidthChanged: if (head) tapePane.headW = width
+                        Component.onCompleted: if (head) { tapePane.headX = x; tapePane.headW = width }
+                        Text {
+                            visible: cell.head
+                            anchors.top: parent.top; anchors.topMargin: 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "▾"; color: view.colToken; font.pixelSize: 8
+                        }
+                        Text {
+                            id: cellText
+                            anchors.centerIn: parent
+                            text: cell.modelData
+                            color: cell.consumed ? view.colMuted : view.colLabel
+                            font.bold: cell.head; font.pixelSize: 13
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: if (view.ctl) view.ctl.seek(cell.index)
+                            ToolTip.visible: containsMouse
+                            ToolTip.text: "Scrub to position " + cell.index
+                        }
+                    }
+                }
+                // End-of-input marker ⊣: lit green (accepting) / red (rejecting) once the
+                // whole word has been read; neutral while symbols remain.
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22; height: view.btnH - 4; radius: 4
+                    color: tapePane.atEnd ? Qt.rgba(view.visualAccepted ? 0.13 : 0.72,
+                                                    view.visualAccepted ? 0.77 : 0.11,
+                                                    view.visualAccepted ? 0.37 : 0.11, 0.18)
+                                          : "transparent"
+                    border.color: tapePane.atEnd ? (view.visualAccepted ? "#22c55e" : "#b91c1c") : view.colPaneBorder
+                    border.width: tapePane.atEnd ? 2 : 1
+                    Text {
+                        anchors.centerIn: parent; text: "⊣"
+                        color: tapePane.atEnd ? (view.visualAccepted ? "#22c55e" : "#b91c1c") : view.colMuted
+                        font.pixelSize: 13; font.bold: tapePane.atEnd
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: if (view.ctl) view.ctl.seek(tapePane.len) }
+                }
+            }
+        }
+    }
+
     // ============================= Run pane (bottom-centre) =============================
     Rectangle {
         id: runPane
@@ -517,6 +641,35 @@ Item {
                 width: 60; horizontalAlignment: Text.AlignHCenter
                 text: (view.ctl && view.ctl.runLen > 0) ? (view.ctl.runCursor + " / " + view.ctl.runLen) : ""
                 color: view.colLabel; font.bold: true; font.pixelSize: 14
+            }
+            // Transducer emission: the output string produced for the consumed
+            // prefix, shown only while a transducer overlay is active ("emit as
+            // you scrub"). The explicit transducer deps keep it live when the
+            // Moore/Mealy outputs are edited mid-run.
+            Sep { visible: emitOut3d.text.length > 0 }
+            Row {
+                visible: emitOut3d.text.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "⇒"; color: view.colMuted; font.pixelSize: 13
+                }
+                Text {
+                    id: emitOut3d
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, 260); elide: Text.ElideLeft
+                    textFormat: Text.PlainText
+                    text: (view.ctl ? view.ctl.transducerOverlay : false,
+                           view.ctl ? view.ctl.transducerKind : "",
+                           view.ctl ? view.ctl.mooreOutputs : "",
+                           view.ctl ? view.ctl.mealyOutputs : "",
+                           view.ctl ? view.ctl.runOutput : "")
+                    color: Theme.accent; font.bold: true; font.pixelSize: 13
+                    HoverHandler { id: emitHover3d }
+                    ToolTip.visible: emitHover3d.hovered
+                    ToolTip.text: "Transducer output so far: " + emitOut3d.text
+                }
             }
             Sep {}
             // Speed level spinner (1 = slowest … 9 = fastest), replacing the slider.

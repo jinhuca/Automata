@@ -157,7 +157,13 @@ Item {
                 Text { text: "initial state"; color: gv.paneTextMuted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
             }
             Row { spacing: 8
-                Rectangle { width: 13; height: 13; radius: 7; color: "transparent"; border.color: gv.acceptColor; border.width: 2; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle {  // disc with an inner concentric ring, matching the canvas
+                    width: 13; height: 13; radius: 7
+                    color: gv.nodeFillEff; border.color: gv.nodeBorder; border.width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4
+                        color: "transparent"; border.color: gv.acceptColor; border.width: 1.5 }
+                }
                 Text { text: "accepting state"; color: gv.paneTextMuted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
             }
             Row { spacing: 8
@@ -437,6 +443,127 @@ Item {
     // above is still the shared append-and-advance entry point, now called from
     // VisualizerWindow.appendRunToken via that pane.)
 
+    // ===================== Input tape (read-head strip, above the Run pane) =============
+    // The classic automata teaching aid: the loaded word laid out as a tape with a
+    // read head on the symbol about to be consumed. Cells left of the head are already
+    // read (dimmed); the head cell is accented and carries a caret; cells to the right
+    // are pending; a trailing ⊣ end-marker lights green/red once the whole word is read
+    // (accept/reject). Click any cell to scrub there. Shown only while a word is loaded.
+    Rectangle {
+        id: tapePane
+        visible: gv.overlaysVisible && gv.ctl && gv.ctl.built && gv.ctl.runLen > 0
+        z: 61; radius: 8; height: gv.paneH
+        color: gv.paneBg; border.color: gv.paneBorder; border.width: 1
+        readonly property int cur: gv.ctl ? gv.ctl.runCursor : 0
+        readonly property int len: gv.ctl ? gv.ctl.runLen : 0
+        readonly property bool atEnd: cur >= len
+        width: Math.min(tapeContent.width + 20, gv.width - 24)
+        anchors.horizontalCenter: runPane.horizontalCenter
+        y: runPane.y - height - 6
+        // Actual content-space geometry of the read-head cell, reported by the head
+        // delegate, so auto-scroll follows the exact cell (symbols vary in width) and
+        // keeps it on screen as you step / play.
+        property real headX: 0
+        property real headW: 0
+        function ensureHeadVisible() {
+            if (tapePane.atEnd) {                       // past the last symbol → reveal the ⊣ marker
+                tapeFlick.contentX = Math.max(0, tapeContent.width - tapeFlick.width)
+                return
+            }
+            var left = tapePane.headX, right = left + tapePane.headW
+            if (left < tapeFlick.contentX)
+                tapeFlick.contentX = Math.max(0, left - 12)
+            else if (right > tapeFlick.contentX + tapeFlick.width)
+                tapeFlick.contentX = Math.min(Math.max(0, tapeContent.width - tapeFlick.width),
+                                              right - tapeFlick.width + 12)
+        }
+        onHeadXChanged: ensureHeadVisible()
+        onCurChanged: Qt.callLater(ensureHeadVisible)   // backstop (also handles the end marker)
+
+        Flickable {
+            id: tapeFlick
+            anchors.fill: parent; anchors.margins: 6
+            contentWidth: tapeContent.width; contentHeight: height
+            clip: true; boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.HorizontalFlick
+            Row {
+                id: tapeContent
+                height: parent.height; spacing: 4
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "input"; color: gv.paneTextMuted; font.pixelSize: 10
+                    rightPadding: 4
+                }
+                Repeater {
+                    model: gv.ctl ? gv.ctl.runTape : []
+                    delegate: Rectangle {
+                        id: cell
+                        required property int index
+                        required property string modelData
+                        readonly property bool consumed: index < tapePane.cur
+                        readonly property bool head: index === tapePane.cur
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(22, cellText.implicitWidth + 12); height: gv.btnH - 4
+                        radius: 4
+                        color: consumed ? Qt.rgba(gv.paneText.r, gv.paneText.g, gv.paneText.b, 0.10)
+                                        : (head ? Qt.rgba(gv.tokenColor.r, gv.tokenColor.g, gv.tokenColor.b, 0.18)
+                                                : "transparent")
+                        border.color: head ? gv.tokenColor
+                                           : (consumed ? Qt.rgba(gv.paneText.r, gv.paneText.g, gv.paneText.b, 0.25)
+                                                       : gv.paneBorder)
+                        border.width: head ? 2 : 1
+                        // Report this cell's geometry to the tape while it is the head,
+                        // so auto-scroll tracks the exact position (widths vary).
+                        onHeadChanged: if (head) { tapePane.headX = x; tapePane.headW = width }
+                        onXChanged: if (head) tapePane.headX = x
+                        onWidthChanged: if (head) tapePane.headW = width
+                        Component.onCompleted: if (head) { tapePane.headX = x; tapePane.headW = width }
+                        // Caret inside the cell (top) so it never clips in the Flickable.
+                        Text {
+                            visible: cell.head
+                            anchors.top: parent.top; anchors.topMargin: 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "▾"; color: gv.tokenColor; font.pixelSize: 8
+                        }
+                        Text {
+                            id: cellText
+                            anchors.centerIn: parent
+                            text: cell.modelData
+                            color: cell.consumed ? gv.paneTextMuted : gv.paneText
+                            font.bold: cell.head; font.pixelSize: 13
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: if (gv.ctl) gv.ctl.seek(cell.index)
+                            ToolTip.visible: containsMouse
+                            ToolTip.text: "Scrub to position " + cell.index
+                        }
+                    }
+                }
+                // End-of-input marker ⊣: lit green (accepting) / red (rejecting) once the
+                // whole word has been read; neutral while symbols remain.
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22; height: gv.btnH - 4; radius: 4
+                    color: tapePane.atEnd ? Qt.rgba(gv.visualAccepted ? 0.13 : 0.72,
+                                                    gv.visualAccepted ? 0.77 : 0.11,
+                                                    gv.visualAccepted ? 0.37 : 0.11, 0.18)
+                                          : "transparent"
+                    border.color: tapePane.atEnd ? (gv.visualAccepted ? "#22c55e" : "#b91c1c") : gv.paneBorder
+                    border.width: tapePane.atEnd ? 2 : 1
+                    Text {
+                        anchors.centerIn: parent; text: "⊣"
+                        color: tapePane.atEnd ? (gv.visualAccepted ? "#22c55e" : "#b91c1c") : gv.paneTextMuted
+                        font.pixelSize: 13; font.bold: tapePane.atEnd
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: if (gv.ctl) gv.ctl.seek(tapePane.len) }
+                }
+            }
+        }
+    }
+
     // ============================= Run pane (bottom-centre) =============================
     Rectangle {
         id: runPane
@@ -530,6 +657,35 @@ Item {
                 width: 60; horizontalAlignment: Text.AlignHCenter
                 text: (gv.ctl && gv.ctl.runLen > 0) ? (gv.ctl.runCursor + " / " + gv.ctl.runLen) : ""
                 color: gv.paneText; font.bold: true; font.pixelSize: 14
+            }
+            // Transducer emission: the output string produced for the consumed
+            // prefix, shown only while a transducer overlay is active ("emit as
+            // you scrub"). The explicit transducer deps keep it live when the
+            // Moore/Mealy outputs are edited mid-run.
+            Sep { visible: emitOut.text.length > 0 }
+            Row {
+                visible: emitOut.text.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "⇒"; color: gv.paneTextMuted; font.pixelSize: 13
+                }
+                Text {
+                    id: emitOut
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, 260); elide: Text.ElideLeft
+                    textFormat: Text.PlainText
+                    text: (gv.ctl ? gv.ctl.transducerOverlay : false,
+                           gv.ctl ? gv.ctl.transducerKind : "",
+                           gv.ctl ? gv.ctl.mooreOutputs : "",
+                           gv.ctl ? gv.ctl.mealyOutputs : "",
+                           gv.ctl ? gv.ctl.runOutput : "")
+                    color: Theme.accent; font.bold: true; font.pixelSize: 13
+                    HoverHandler { id: emitHover }
+                    ToolTip.visible: emitHover.hovered
+                    ToolTip.text: "Transducer output so far: " + emitOut.text
+                }
             }
             Sep {}
             // Speed level spinner (1 = slowest … 9 = fastest), replacing the slider.

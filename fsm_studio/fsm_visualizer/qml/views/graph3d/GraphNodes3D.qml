@@ -83,7 +83,7 @@ Repeater3D {
             x: off.x; y: root.nr + 26 + off.y; z: off.z
             eulerRotation.y: root.faceYaw(node.position.x, node.position.z)
             scale: root.labelScale(wp)
-            Text { text: root.stateLabel(node.modelData); color: root.stateLabelColor(node.modelData); font.pixelSize: root.nodeLabelSize; font.bold: true }
+            Text { text: (root.transducerOverlay, root.transducerStateOut, root.stateLabel(node.modelData)); color: root.stateLabelColor(node.modelData); font.pixelSize: root.nodeLabelSize; font.bold: true }
         }
     }
 }

@@ -87,8 +87,34 @@ Item {
         codeDialog.codeText = dlgs.ctl.exportDot()
         codeDialog.present()
     }
+    function exportJflap() {
+        dlgs.win.rebuild()
+        codeDialog.title = "Export JFLAP  —  .jff"
+        codeDialog.saveSuffix = "jff"
+        codeDialog.saveFilters = ["JFLAP automaton (*.jff)"]
+        codeDialog.isCpp = false                        // hide the identity toggle for JFLAP
+        codeDialog.codeText = dlgs.ctl.exportJflap()
+        codeDialog.present()
+    }
+    function exportTikz() {
+        dlgs.win.rebuild()
+        codeDialog.title = "Export TikZ  —  LaTeX"
+        codeDialog.saveSuffix = "tex"
+        codeDialog.saveFilters = ["LaTeX / TikZ (*.tex)"]
+        codeDialog.isCpp = false                        // hide the identity toggle for TikZ
+        codeDialog.codeText = dlgs.ctl.exportTikz()
+        codeDialog.present()
+    }
     function exportPng() { exportPngDlg.open() }
     function exportSvg() { exportSvgDlg.open() }
+    function exportHandout() { exportHandoutDlg.open() }
+    FileDialog {
+        id: exportHandoutDlg
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["PDF handout (*.pdf)"]
+        defaultSuffix: "pdf"
+        onAccepted: dlgs.win.exportHandout(selectedFile)
+    }
     FileDialog {
         id: exportPngDlg
         fileMode: FileDialog.SaveFile
@@ -208,9 +234,10 @@ Item {
         }
     }
 
-    // ---- import (C++ / DOT) ----
+    // ---- import (C++ / DOT / JFLAP) ----
     function importCpp() { importCppDlg.open() }
     function importDot() { importDotDlg.open() }
+    function importJflap() { importJflapDlg.open() }
     FileDialog {
         id: importCppDlg
         fileMode: FileDialog.OpenFile
@@ -222,5 +249,11 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Graphviz DOT (*.dot *.gv)", "All files (*)"]
         onAccepted: dlgs.win.importDefFromUrl(selectedFile, "dot")
+    }
+    FileDialog {
+        id: importJflapDlg
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JFLAP automaton (*.jff)", "All files (*)"]
+        onAccepted: dlgs.win.importDefFromUrl(selectedFile, "jflap")
     }
 }

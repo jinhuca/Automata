@@ -28,7 +28,9 @@ function buildSvg(gv, nodeModel) {
     if (gv.ctl) {
         var trans = gv.transList, k, t, p, q;
         for (k = 0; k < trans.length; k++) {
-            t = trans[k]; p = gv.posOf(t.from); q = gv.posOf(t.to);
+            t = trans[k];
+            if (!gv.isPrimaryEdge(t)) continue;   // merged edges draw one arrow (the representative)
+            p = gv.posOf(t.from); q = gv.posOf(t.to);
             if (p.x < -900 || q.x < -900) continue;
             if (t.from === t.to) {
                 var sp = gv.selfParams(t), sg = gv.selfGeom(p, sp.a, sp.r, gv.nodeRadius(t.from));
@@ -61,11 +63,11 @@ function buildSvg(gv, nodeModel) {
     for (var i = 0; i < nodeModel.count; i++) {
         var e = nodeModel.get(i);
         var rr = gv.nodeRadius(e.name), nf = col(gv.stateFill(e.name));   // per-state size + fill
-        if (gv.ctl && gv.ctl.acceptStates.indexOf(e.name) >= 0)
-            out.push('<circle cx="' + f(e.x) + '" cy="' + f(e.y) + '" r="' + (rr + 5)
-                     + '" fill="none" stroke="' + ac + '" stroke-width="2"/>');
         out.push('<circle cx="' + f(e.x) + '" cy="' + f(e.y) + '" r="' + rr + '" fill="' + nf
                  + '" stroke="' + nb + '" stroke-width="2"/>');
+        if (gv.ctl && gv.ctl.acceptStates.indexOf(e.name) >= 0)   // inner concentric ring = accepting
+            out.push('<circle cx="' + f(e.x) + '" cy="' + f(e.y) + '" r="' + (rr - 4)
+                     + '" fill="none" stroke="' + ac + '" stroke-width="2"/>');
         out.push('<text x="' + f(e.x) + '" y="' + f(e.y) + '" fill="' + ntc
                  + '" font-family="sans-serif" font-size="12" font-weight="bold"'
                  + ' text-anchor="middle" dominant-baseline="central">' + xml(gv.stateLabel(e.name)) + '</text>');
@@ -75,9 +77,11 @@ function buildSvg(gv, nodeModel) {
         var opa = gv.labelBg.a.toFixed(2);
         var tr2 = gv.ctl.transitions;
         for (var j = 0; j < tr2.length; j++) {
-            var td = tr2[j], pf = gv.posOf(td.from), pt = gv.posOf(td.to);
+            var td = tr2[j];
+            if (!gv.isPrimaryEdge(td)) continue;   // one joined label per merged edge
+            var pf = gv.posOf(td.from), pt = gv.posOf(td.to);
             if (pf.x < -900 || pt.x < -900) continue;
-            var sym = gv.edgeLabel(td);
+            var sym = gv.groupLabel(td);
             var lp = gv.labelDisplayPos(td), lw = 10 + ("" + sym).length * 7, lh = 17;
             out.push('<rect x="' + f(lp.x - lw / 2) + '" y="' + f(lp.y - lh / 2) + '" width="' + lw
                      + '" height="' + lh + '" rx="3" fill="' + lbg + '" fill-opacity="' + opa

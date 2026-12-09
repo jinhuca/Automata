@@ -17,15 +17,17 @@ Repeater {
     delegate: Rectangle {
         id: lblBox
         required property var modelData
-        visible: labels.gv.showEdgeLabels
+        // One pill per merged edge: only the group representative shows it, and its
+        // text joins every parallel symbol between the two states ("a, b").
+        visible: labels.gv.showEdgeLabels && labels.gv.isPrimaryEdge(modelData)
         property point p: (labels.gv.rev, labels.gv.labelAdj, labels.gv.labelDisplayPos(modelData))
-        property bool hot: labels.gv.isHot(modelData)
+        property bool hot: labels.gv.groupHot(modelData)
         property bool selected: labels.gv.selectedKey === labels.gv.edgeKey(modelData)
         x: p.x - width / 2
         y: p.y - height / 2
-        width: lbl.width + 8
-        height: lbl.implicitHeight + 2
-        radius: 3
+        width: lbl.width + 14
+        height: lbl.implicitHeight + 6
+        radius: 4
         color: labels.gv.labelBg
         border.width: lblBox.selected ? 2 : 1
         border.color: lblBox.selected ? labels.gv.currentColor : (lblBox.hot ? labels.gv.currentColor : labels.gv.labelBorder)
@@ -33,8 +35,9 @@ Repeater {
             id: lbl; anchors.centerIn: parent
             // Per-edge alias wins, else symbol alias, else raw symbol (display-only);
             // the full "from —symbol→ to" stays in the hover banner.
-            text: (labels.gv.rev, labels.gv.edgeLabel(lblBox.modelData))
-            width: Math.min(implicitWidth, 60)   // cap over-long symbols
+            text: (labels.gv.rev, labels.gv.transducerOverlay, labels.gv.transducerEdgeOut,
+                   labels.gv.groupLabel(lblBox.modelData))
+            width: Math.min(implicitWidth, 160)   // cap over-long (merged) labels; hover shows the full list
             elide: Text.ElideRight
             color: lblBox.hot ? Qt.darker(labels.gv.currentColor, 1.4)
                               : (labels.gv.rev, labels.gv.edgeLabelColorFor(labels.gv.edgeKey(lblBox.modelData)))
@@ -43,7 +46,7 @@ Repeater {
         HoverHandler {
             id: lblHover
             onHoveredChanged: {
-                var info = lblBox.modelData.from + "  —" + lblBox.modelData.symbol
+                var info = lblBox.modelData.from + "  —" + labels.gv.groupSymbols(lblBox.modelData)
                         + "→  " + lblBox.modelData.to
                 if (hovered) { labels.gv.hoverInfo = info; labels.gv.hoverEntry = ""; labels.gv.hoverExit = "" }
                 else if (labels.gv.hoverInfo === info) labels.gv.hoverInfo = ""

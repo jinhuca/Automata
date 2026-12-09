@@ -43,9 +43,18 @@ StateSet epsilonClosure(const StateSet &seed, const QMap<QString, QSet<QString>>
     return closure;
 }
 
+// Members of a subset as a plain, sorted list (the std::set is already ordered).
+QStringList membersOf(const StateSet &s)
+{
+    QStringList out;
+    for (const QString &q : s)
+        out << q;
+    return out;
+}
+
 } // namespace
 
-fsmdef::FsmDefinition toDfa(const fsmdef::FsmDefinition &nfa)
+fsmdef::FsmDefinition toDfa(const fsmdef::FsmDefinition &nfa, fsmderiv::Derivation *trace)
 {
     // Index the NFA relation: symbol moves and ε-moves.
     QMap<QString, QMap<QString, QSet<QString>>> delta; // from -> sym -> {to}
@@ -90,9 +99,21 @@ fsmdef::FsmDefinition toDfa(const fsmdef::FsmDefinition &nfa)
     };
     markState(start);
 
+    if (trace) {
+        fsmderiv::Step st;
+        st.title = QStringLiteral("Start subset");
+        st.detail = QStringLiteral("The DFA's start state is the **ε-closure** of the NFA's "
+                                   "initial state — every state reachable from **%1** on "
+                                   "ε-moves alone: **%2**.")
+                        .arg(nfa.initial, nameOf(start));
+        st.classes.push_back(membersOf(start));
+        trace->push_back(st);
+    }
+
     while (!work.isEmpty()) {
         const StateSet cur = work.dequeue();
         const QString curName = nameOf(cur);
+        QList<QStringList> stepRows;
         for (const QString &sym : sigma) {
             StateSet moved;
             for (const QString &q : cur) {
@@ -122,6 +143,20 @@ fsmdef::FsmDefinition toDfa(const fsmdef::FsmDefinition &nfa)
             m["symbol"] = sym;
             m["to"] = targetName;
             dfa.transitions.push_back(m);
+            if (trace)
+                stepRows.push_back(QStringList{sym, targetName});
+        }
+        if (trace) {
+            fsmderiv::Step st;
+            st.title = QStringLiteral("Subset %1").arg(curName);
+            st.detail = QStringLiteral("From subset **%1**, each symbol leads to the ε-closure "
+                                       "of everywhere its members can go. A new subset becomes a "
+                                       "new DFA state.")
+                            .arg(curName);
+            st.columns = QStringList{QStringLiteral("Symbol"), QStringLiteral("Next subset")};
+            st.rows = stepRows;
+            st.classes.push_back(membersOf(cur));
+            trace->push_back(st);
         }
     }
 

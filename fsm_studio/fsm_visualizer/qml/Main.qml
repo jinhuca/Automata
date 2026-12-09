@@ -225,6 +225,27 @@ Item {
         return w
     }
 
+    // Open a computed machine (a closure-operation result from the Compare tab) in a
+    // brand-new window, labelled `label` (e.g. "A ∪ B") so the title identifies it.
+    // Always a fresh window — the inputs stay open and untouched — and never deduped
+    // against existing windows (each computation is its own result). It behaves like
+    // an unsaved example: first Save opens Save As.
+    // `derivation` (optional) is a Steps narration to install in the new window — the
+    // Compare tab's product construction passes one so the result window narrates the
+    // build and tints the distinguishing path on its canvas. `focusStep` opens the
+    // Steps panel on a specific step (e.g. the verdict, so the highlight shows at once).
+    function openComputed(def, label, derivation, focusStep) {
+        var w = app.makeWindow({ app: app, sessionId: app._nextId++, startBlank: true })
+        if (w) {
+            w.openDefinition(def)      // load + build the computed machine (clears exampleName)
+            w.exampleName = label      // then label the window after the operation
+            if (derivation && derivation.length) w.installDerivation(derivation, focusStep)  // after openDefinition (which clears it)
+            w.show(); w.raise(); w.requestActivate()
+        }
+        app.saveSessions()
+        return w
+    }
+
     // Persist the full working state of every open document for next-launch restore.
     function saveSessions() {
         if (app._restoring) return

@@ -27,12 +27,26 @@ class PdaMachine {
   void build(const pdadef::PdaDefinition& def);
   // Load an input word (sequence of input symbols) and reset to the start ID.
   void setInput(const QStringList& word);
-  // Apply the i-th currently-available move; returns true iff it fired.
+  // Apply the i-th currently-available move; returns true iff it fired. Extends the
+  // recorded move path (branching: if the live position is behind the recorded
+  // frontier, the future is truncated first).
   bool stepIndex(int index);
-  // Return to the start configuration, keeping the loaded input.
+  // Silently replay the recorded move path to `target` moves applied from the start
+  // (clamped to [0, frontier]); rebuilds the live configuration without logging.
+  bool seek(int target);
+  // Return to the start configuration, clearing the recorded path (keeps the input).
   void reset();
   // Forget the machine and all run state (built() becomes false).
   void clear();
+
+  // Transport state over the recorded move path.
+  int pos() const { return m_pos; }                       // moves applied from start
+  int frontier() const { return static_cast<int>(m_moveLog.size()); }  // recorded length
+  // The whole recorded path as structured step maps: element 0 is the start
+  // configuration { kind:"start", state, stack, remaining }; each later element is
+  // one applied move { kind:"step", from, to, input, pop, push, label, stack,
+  // remaining }. Replays internally and restores the live position afterwards.
+  QVariantList recordedSteps();
 
   // Pure query: does some computation accept `word`? (Does not touch live state.)
   bool accepts(const QStringList& word) const;
@@ -52,6 +66,9 @@ class PdaMachine {
 
  private:
   void refresh();  // pull current/stack/remaining/accepted/available into the caches
+  // Step the live configuration by one rule and update caches/path/pos; does NOT
+  // touch the recorded move log. Shared by stepIndex() and the replay in seek().
+  bool applyRule(const Rule& r);
 
   Npda m_npda;
   std::vector<Rule> m_lastAvailable;  // parallel to m_available, for stepIndex()
@@ -64,4 +81,9 @@ class PdaMachine {
   QStringList m_path;                            // states visited since last reset
   QString m_lastFrom, m_lastInput, m_lastTo;     // most recent applied move
   Logger m_log;
+
+  std::vector<std::string> m_input;  // loaded input word, for silent reset/replay
+  std::vector<Rule> m_moveLog;       // recorded applied-move path (the scrub frontier)
+  int m_pos = 0;                     // live position = moves applied from the start
+  bool m_replaying = false;          // suppresses the subscribe logger during replay
 };

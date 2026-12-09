@@ -21,6 +21,38 @@ Item {
 
     KnowledgeContent { id: kb }
 
+    // A small chevron pill that collapses / expands the topic browser (left panel)
+    // so the article can take the full width. `pointLeft` draws the "collapse" look
+    // (‹); otherwise the "expand" look (›). Styled from the active Theme tokens.
+    component ToggleBtn: Rectangle {
+        id: tb
+        property bool pointLeft: true
+        signal toggled()
+        implicitWidth: 24; implicitHeight: 22
+        radius: 6
+        // Match the Studio control-pane toggle: transparent until hovered.
+        color: tbArea.containsMouse ? Theme.button : "transparent"
+        border.color: Theme.panelBorder
+        border.width: 1
+        Text {
+            anchors.centerIn: parent
+            text: tb.pointLeft ? "‹" : "›"
+            color: Theme.textPrimary
+            font.pixelSize: 20
+            font.bold: true
+        }
+        MouseArea {
+            id: tbArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tb.toggled()
+        }
+        ToolTip.visible: tbArea.containsMouse
+        ToolTip.delay: 400
+        ToolTip.text: tb.pointLeft ? "Collapse topic list" : "Show topic list"
+    }
+
     // ---- Typography & colour placeholders -------------------------------------
     // The single place to restyle the Knowledge article without touching the
     // delegates below. Override these to pin custom fonts/colours.
@@ -157,6 +189,7 @@ Item {
         property var splitState       // SplitView.saveState() blob (browser width)
         property string topicId       // last-selected topic
         property alias zoom: kZoomPane.zoom   // master/detail zoom level
+        property bool browserCollapsed: false // topic browser hidden to maximise the article
     }
 
     // Zoom the master/detail content from the keyboard, mirroring the Ctrl+wheel
@@ -203,20 +236,32 @@ Item {
             Frame {
                 SplitView.preferredWidth: 280
                 SplitView.minimumWidth: 220
+                // Hidden (and its handle removed) when collapsed, so the article fills the width.
+                visible: !settings.browserCollapsed
                 background: Rectangle { color: Theme.panelBg; border.color: Theme.panelBorder; radius: 8 }
 
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 8
 
-                    TextField {
-                        id: searchField
+                    // Collapse control (‹) + search, on one header row.
+                    RowLayout {
                         Layout.fillWidth: true
-                        placeholderText: "Search topics…"
-                        text: page.query
-                        color: Theme.textPrimary
-                        selectByMouse: true
-                        onTextChanged: page.query = text
+                        spacing: 6
+                        ToggleBtn {
+                            Layout.alignment: Qt.AlignVCenter
+                            pointLeft: true
+                            onToggled: settings.browserCollapsed = true
+                        }
+                        TextField {
+                            id: searchField
+                            Layout.fillWidth: true
+                            placeholderText: "Search topics…"
+                            text: page.query
+                            color: Theme.textPrimary
+                            selectByMouse: true
+                            onTextChanged: page.query = text
+                        }
                     }
 
                     ScrollView {
@@ -306,6 +351,13 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 10
+                            // Expand control (›) — only shown while the topic browser is collapsed.
+                            ToggleBtn {
+                                Layout.alignment: Qt.AlignTop
+                                visible: settings.browserCollapsed
+                                pointLeft: false
+                                onToggled: settings.browserCollapsed = false
+                            }
                             TextEdit {
                                 Layout.fillWidth: true
                                 text: page.current ? (page.current.glyph + "   " + page.current.title) : ""

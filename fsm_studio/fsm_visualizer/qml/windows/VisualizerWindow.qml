@@ -70,8 +70,14 @@ StudioWindow {
     property bool canvasFull: false      // full-screen canvas
     property bool use3D: false           // swap the 2D canvas for the 3D view
     property bool editLocked: false      // scene lock (2D + 3D): block accidental node drags
-    property string leftTab: "build"     // left control panel tab: "build" | "style" | "log"
+    property string leftTab: "build"     // left control panel tab: "build" | "style" | "log" | "steps"
     property bool leftCollapsed: false   // control pane collapsed to the tab strip
+    // A previewed teaching transform (NFA→DFA / minimize): the result form-map
+    // awaiting Apply, plus a label for the Steps panel. Null when none is pending.
+    // The machine on the canvas is unchanged until applyPending() loads this.
+    property var pendingDef: null
+    property string pendingKind: ""      // "convert" | "minimize" (for the Steps header)
+    property string regexError: ""       // last Regex → NFA parse error (shown by the field)
     property bool runWasActive: false    // edge-detect play start to auto-open the Log tab
 
     function currentFileName() {
@@ -107,11 +113,23 @@ StudioWindow {
     }
 
     FsmViewModel { id: ctl }
+    // Expose the view-model so sibling windows (the Compare tab) can read this
+    // document's built machine via app.windows[i].controller.
+    property alias controller: ctl
 
     // Neutral place to park keyboard focus. Clicking an empty area of the Build
     // form focuses this (via a TapHandler), which deselects any text box so the
     // pane scrolls again. A top-level, size-less item so it never affects layout.
     Item { id: focusSink }
+
+    // True while a text box owns the focus (TextField derives from TextInput,
+    // TextArea from TextEdit) — gates the single-key transport shortcuts below so
+    // Space / arrows / Home type into the field instead of driving playback.
+    // Reactive: activeFocusItem notifies, so the shortcut `enabled` bindings follow.
+    readonly property bool editingText: {
+        const fi = vwin.activeFocusItem
+        return !!fi && (fi instanceof TextInput || fi instanceof TextEdit)
+    }
 
     // Zoom the left control pane (Build / Style / Log) from the keyboard, mirroring
     // the Ctrl+wheel zoom handled inside ZoomPane. Window-scoped so they fire
@@ -233,10 +251,63 @@ StudioWindow {
         f.contentY = Math.max(0, Math.min(Math.max(0, f.contentHeight - f.height), f.contentY - dy))
     }
 
-    // Replace the current NFA with the equivalent DFA (subset construction), load it
-    // into the form and rebuild. No-op when nothing is built / already a DFA.
+    // Preview the equivalent DFA (subset construction): record the derivation and
+    // open the Steps tab, leaving the current NFA on the canvas until Apply. No-op
+    // when nothing is built / already a DFA.
     function convertToDfa() {
         var def = ctl.convertToDfa()
+        if (!def || def.states === undefined) return
+        vwin.pendingDef = def
+        vwin.pendingKind = "convert"
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
+    }
+
+    // Preview the minimal DFA (Moore partition refinement) the same way.
+    function minimize() {
+        var def = ctl.minimize()
+        if (!def || def.states === undefined) return
+        vwin.pendingDef = def
+        vwin.pendingKind = "minimize"
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
+    }
+
+    // Load the previewed transform's result into the form and rebuild, then clear
+    // the preview (the canvas now shows the result, so the class tint no longer
+    // applies). Returns to the Build tab.
+    function applyPending() {
+        var def = vwin.pendingDef
+        if (!def) return
+        symbolsField.text = def.symbols || ""
+        statesField.text = def.states || ""
+        transitionsArea.text = def.transitions || ""
+        initialField.text = def.initial || ""
+        acceptField.text = def.accept || ""
+        actionsArea.text = ""
+        graph.runWord = ""
+        ctl.logMessage(vwin.pendingKind === "minimize"
+                       ? "[minimize] minimal DFA via partition refinement"
+                       : "[convert] NFA → DFA via subset construction")
+        vwin.clearTransform()
+        vwin.rebuild()
+        ctl.loadWord("")
+    }
+
+    // Dismiss a previewed transform without applying it.
+    function cancelPending() {
+        vwin.clearTransform()
+    }
+
+    // Build an ε-NFA from the Regex field (Thompson's construction) and load it
+    // into the form. Unlike Convert/Minimize this applies immediately (there is no
+    // prior machine to preview over); the recorded derivation then narrates the
+    // construction in the Steps tab and highlights the new NFA's states. A parse
+    // error is shown under the field and nothing is built.
+    function buildFromRegex() {
+        var def = ctl.regexToNfa(regexField.text)
+        if (def && def.error !== undefined) { vwin.regexError = def.error; return }
+        vwin.regexError = ""
         if (!def || def.states === undefined) return
         symbolsField.text = def.symbols || ""
         statesField.text = def.states || ""
@@ -245,14 +316,79 @@ StudioWindow {
         acceptField.text = def.accept || ""
         actionsArea.text = ""
         graph.runWord = ""
-        ctl.logMessage("[convert] NFA → DFA via subset construction")
+        graph.clearAbbrev()
+        vwin.pendingDef = null       // applied directly; the derivation highlights the result
+        vwin.pendingKind = ""
+        ctl.logMessage("[regex] " + regexField.text + " → NFA (Thompson)")
         vwin.rebuild()
         ctl.loadWord("")
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
+    }
+
+    // Derive a regular expression from the current machine (state elimination) and
+    // put it in the Regex field — copyable, and ready to round-trip with → NFA.
+    // The machine on the canvas is unchanged; the Steps tab narrates the
+    // elimination and highlights each state as it is removed.
+    function toRegex() {
+        if (!ctl.built) return
+        var rx = ctl.toRegex()
+        if (rx.length === 0) return
+        regexField.text = rx
+        vwin.regexError = ""
+        vwin.pendingDef = null       // no form change; the derivation is over the current machine
+        vwin.pendingKind = ""
+        ctl.logMessage("[regex] FSM → " + rx + "  (state elimination)")
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
+    }
+
+    // Narrate the Myhill–Nerode distinguishability table over the current machine in
+    // the Steps tab (no machine change — it explains what Minimize would merge). The
+    // derivation tints the canvas by equivalence class as you scrub.
+    function distinguish() {
+        if (!ctl.built) return
+        ctl.showDistinguishability()
+        vwin.pendingDef = null       // pure insight; nothing to apply
+        vwin.pendingKind = ""
+        ctl.logMessage("[nerode] distinguishability table")
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
+    }
+
+    // Drop any previewed transform + its derivation and the canvas class tint.
+    // Called on Apply/Dismiss and on any manual Build / Open / Clear so a stale
+    // preview never lingers. Returns the Steps tab to Build.
+    function clearTransform() {
+        vwin.pendingDef = null
+        vwin.pendingKind = ""
+        ctl.clearDerivation()
+        if (graph) graph.classColors = ({})
+        if (graph3d) graph3d.classColors = ({})
+        if (vwin.leftTab === "steps") vwin.leftTab = "build"
+    }
+
+    // One-shot hint for the Steps panel: which step to open a freshly installed
+    // derivation on (-1 = the first, the default). Consumed by DerivationPanel.
+    property int derivationFocus: -1
+
+    // Install a derivation computed elsewhere (the Compare tab's product construction)
+    // as this window's Steps narration and jump to the Steps tab, so a freshly opened
+    // result window narrates the build and tints the distinguishing path on its canvas.
+    // `focusStep` opens the panel on a specific step (e.g. the verdict). Called by
+    // Main.openComputed after openDefinition (which clears any derivation).
+    function installDerivation(steps, focusStep) {
+        if (!steps || !steps.length) return
+        vwin.derivationFocus = (focusStep !== undefined) ? focusStep : -1   // set before setDerivation fires onStepsChanged
+        ctl.setDerivation(steps)
+        vwin.leftTab = "steps"
+        vwin.leftCollapsed = false
     }
 
     // Load an Example's definition (from the Knowledge window's deep-link) into the
     // form and build it; the caller shows/raises this window.
     function openDefinition(def) {
+        vwin.clearTransform()       // drop any previewed transform from the previous machine
         symbolsField.text = def.symbols || ""
         statesField.text = def.states || ""
         transitionsArea.text = def.transitions || ""
@@ -264,6 +400,16 @@ StudioWindow {
         vwin.currentFile = ""       // a fresh, unsaved machine from the library
         vwin.exampleName = ""       // openExample re-tags; a bare call resets the name
         vwin.rebuild()
+        // Transducer examples ship their outputs (Moore/Mealy) alongside the
+        // structure; a plain example clears any carried-over outputs.
+        if (def.transducer) {
+            ctl.transducerKind = def.transducer.kind || "moore"
+            ctl.mooreOutputs = def.transducer.moore || ""
+            ctl.mealyOutputs = def.transducer.mealy || ""
+            ctl.transducerOverlay = !!def.transducer.overlay
+        } else {
+            ctl.mooreOutputs = ""; ctl.mealyOutputs = ""; ctl.transducerOverlay = false
+        }
         ctl.loadWord(def.word || "")
     }
 
@@ -453,6 +599,31 @@ StudioWindow {
     Shortcut { sequences: [ StandardKey.Open ]; onActivated: dlgs.load() }
     Shortcut { sequences: [ StandardKey.Save ]; onActivated: vwin.save() }
 
+    // Playback transport from the keyboard (mirrors the on-canvas Run pane):
+    // Space = play/pause, ←/→ = step back/forward, Home = restart. All gated on
+    // `editingText` so they never steal keys from the Build/Run-word text boxes,
+    // and on the same built/cursor conditions as the transport buttons.
+    Shortcut {
+        sequence: "Space"; autoRepeat: false
+        enabled: !vwin.editingText && ctl.built && ctl.runLen > 0
+        onActivated: { if (ctl.running) ctl.pause(); else ctl.play() }
+    }
+    Shortcut {
+        sequence: "Left"
+        enabled: !vwin.editingText && ctl.built && ctl.runCursor > 0
+        onActivated: ctl.stepBack()
+    }
+    Shortcut {
+        sequence: "Right"
+        enabled: !vwin.editingText && ctl.built && ctl.runCursor < ctl.runLen
+        onActivated: ctl.stepForward()
+    }
+    Shortcut {
+        sequence: "Home"; autoRepeat: false
+        enabled: !vwin.editingText && ctl.built && ctl.runLen > 0 && (ctl.runCursor > 0 || ctl.running)
+        onActivated: ctl.restart()
+    }
+
     // All dialogs (colour pickers, save/load, code preview, import/export pickers).
     Dialogs { id: dlgs; win: vwin; ctl: ctl; graph: graph; graph3d: graph3d }
 
@@ -468,6 +639,10 @@ StudioWindow {
             view: graph.exportState(),
             view3d: graph3d.exportState3D(),
             run: { stepInterval: ctl.stepInterval, word: graph.runWord },
+            // Transducer outputs layered on the machine (Moore per-state / Mealy
+            // per-transition text), plus the kind and canvas-overlay toggle.
+            transducer: { kind: ctl.transducerKind, moore: ctl.mooreOutputs,
+                          mealy: ctl.mealyOutputs, overlay: ctl.transducerOverlay },
             // Theme + accent are app-global preferences (persisted in Main's Settings),
             // deliberately NOT per-document: a machine's file shouldn't carry — or, on
             // load, hijack — the user's chosen theme/accent. Only genuine per-machine
@@ -481,6 +656,7 @@ StudioWindow {
     function applyDocument(d) {
         if (!d || !d.definition)
             return false
+        vwin.clearTransform()       // a restored/opened document drops any live preview
         vwin._applying = true
         var def = d.definition
         symbolsField.text = def.symbols || ""
@@ -491,6 +667,14 @@ StudioWindow {
         actionsArea.text = def.actions || ""
         rebuild()
         if (d.run && d.run.stepInterval) ctl.stepInterval = d.run.stepInterval
+        if (d.transducer) {
+            ctl.transducerKind = d.transducer.kind || "moore"
+            ctl.mooreOutputs = d.transducer.moore || ""
+            ctl.mealyOutputs = d.transducer.mealy || ""
+            ctl.transducerOverlay = !!d.transducer.overlay
+        } else {
+            ctl.mooreOutputs = ""; ctl.mealyOutputs = ""; ctl.transducerOverlay = false
+        }
         graph.importState(d.view)
         graph3d.importState3D(d.view3d)
         graph.runWord = (d.run && d.run.word !== undefined) ? d.run.word : ""
@@ -530,6 +714,8 @@ StudioWindow {
     }
 
     function clearDocument() {
+        vwin.clearTransform()
+        vwin._applying = true          // wiping the fields must not flag the doc modified
         symbolsField.text = ""; statesField.text = ""
         transitionsArea.text = ""; initialField.text = ""
         acceptField.text = ""; actionsArea.text = ""
@@ -538,6 +724,30 @@ StudioWindow {
         ctl.loadWord("")
         vwin.currentFile = ""
         vwin.exampleName = ""
+        vwin._applying = false
+        // A cleared document is a fresh blank slate — like a New window, not an
+        // edited file — so it reads as isBlank() and Open loads into THIS window
+        // instead of spawning another (and the title drops the unsaved "*").
+        vwin.modified = false
+        autosaveSession()
+    }
+
+    // Start a Practice exercise from a blank slate: clear the machine, prefill the
+    // alphabet Σ the exercise works over, and switch to the Build tab so the user
+    // can design their answer. The Practice tab keeps the task + Check button.
+    function startExercise(symbolsCsv) {
+        vwin.clearTransform()
+        symbolsField.text = symbolsCsv || ""
+        statesField.text = ""
+        transitionsArea.text = ""
+        initialField.text = ""
+        acceptField.text = ""
+        actionsArea.text = ""
+        graph.runWord = ""
+        ctl.clearAll()
+        ctl.loadWord("")
+        vwin.leftTab = "build"
+        vwin.leftCollapsed = false
     }
 
     function loadDocument(url) {
@@ -552,10 +762,13 @@ StudioWindow {
 
     function importDefFromUrl(url, format) {
         var text = ctl.readTextFromFile(url)
-        var def = (format === "dot") ? ctl.importDot(text) : ctl.importCpp(text)
+        var def = (format === "jflap") ? ctl.importJflap(text)
+                  : (format === "dot") ? ctl.importDot(text)
+                  : ctl.importCpp(text)
         if (!def || def.states === undefined) {
-            ctl.logMessage("[import] no " + (format === "dot" ? "DOT graph" : "fsm::dfa definition")
-                           + " recognised")
+            var what = format === "jflap" ? "JFLAP automaton"
+                       : (format === "dot" ? "DOT graph" : "fsm::dfa definition")
+            ctl.logMessage("[import] no " + what + " recognised")
             return false
         }
         symbolsField.text = def.symbols || ""
@@ -578,6 +791,22 @@ StudioWindow {
                 ctl.logMessage("[export] PNG save failed: " + path)
         }, Qt.size(Math.round(graph.width * scale), Math.round(graph.height * scale)))
         if (!ok) ctl.logMessage("[export] could not grab the diagram")
+    }
+
+    // Export a printable PDF handout: grab the active canvas (2D or 3D) to a temp
+    // PNG, then let the view-model lay out the title + diagram + definition (+ a
+    // language-property summary) and write the PDF. `url` is the chosen .pdf path.
+    function exportHandout(url) {
+        rebuild()
+        var view = vwin.use3D ? graph3d : graph
+        var title = (vwin.displayName && vwin.displayName()) || "Finite automaton"
+        var png = ctl.tempFilePath("png")
+        var scale = Math.min(2, 4096 / Math.max(1, view.width, view.height))
+        var ok = view.grabToImage(function (result) {
+            var saved = !!(result && result.saveToFile(png))
+            ctl.exportHandoutPdf(url, title, saved ? png : "", true)
+        }, Qt.size(Math.round(view.width * scale), Math.round(view.height * scale)))
+        if (!ok) ctl.logMessage("[export] could not grab the diagram for the handout")
     }
 
     // ---- Session autosave (full working state) ----
@@ -698,15 +927,20 @@ StudioWindow {
         // Open picks a file; Main opens it in a new window (or reuses this one when
         // it's blank), so the current document is never disturbed — no unsaved guard.
         function onLoadRequested() { dlgs.load() }
+        function onCloseFileRequested() { vwin.clearDocument() }   // close file → blank slate
         function onClearRequested() { vwin.clearDocument() }
         function onExportRequested(fmt) {
             if (fmt === "cpp") dlgs.exportCpp()
             else if (fmt === "dot") dlgs.exportDot()
+            else if (fmt === "jflap") dlgs.exportJflap()
+            else if (fmt === "tikz") dlgs.exportTikz()
+            else if (fmt === "handout") dlgs.exportHandout()
             else if (fmt === "png") dlgs.exportPng()
             else if (fmt === "svg") dlgs.exportSvg()
         }
         function onImportRequested(fmt) {
             if (fmt === "cpp") dlgs.importCpp()
+            else if (fmt === "jflap") dlgs.importJflap()
             else dlgs.importDot()
         }
     }
@@ -750,7 +984,7 @@ StudioWindow {
             Label {
                 anchors.centerIn: parent
                 text: vwin.leftCollapsed ? "›" : "‹"   // › expand / ‹ collapse
-                color: Theme.textPrimary; font.pixelSize: 15; font.bold: true
+                color: Theme.textPrimary; font.pixelSize: 20; font.bold: true
             }
             MouseArea {
                 id: collapseBtn
@@ -763,6 +997,18 @@ StudioWindow {
         TabToggle { label: "Build"; checked: vwin.leftTab === "build" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "build"; vwin.leftCollapsed = false } }
         TabToggle { label: "Style"; checked: vwin.leftTab === "style" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "style"; vwin.leftCollapsed = false } }
         TabToggle { label: "Log"; checked: vwin.leftTab === "log" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "log"; vwin.leftCollapsed = false } }
+        // Steps (derivation) tab — only present once a transform has recorded one.
+        TabToggle { label: "Steps"; visible: ctl.derivation.length > 0; checked: vwin.leftTab === "steps" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "steps"; vwin.leftCollapsed = false } }
+        // Analysis tab — language properties of the built machine.
+        TabToggle { label: "Analysis"; visible: ctl.built; checked: vwin.leftTab === "analysis" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "analysis"; vwin.leftCollapsed = false } }
+        // Test tab — batch word tester.
+        TabToggle { label: "Test"; visible: ctl.built; checked: vwin.leftTab === "test" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "test"; vwin.leftCollapsed = false } }
+        // Compare tab — language equivalence against another open document.
+        TabToggle { label: "Compare"; visible: ctl.built; checked: vwin.leftTab === "compare" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "compare"; vwin.leftCollapsed = false } }
+        // Practice tab — auto-graded exercises (always available; read the task, then build).
+        TabToggle { label: "Practice"; checked: vwin.leftTab === "practice" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "practice"; vwin.leftCollapsed = false } }
+        // Transduce tab — turn the machine into a Moore/Mealy transducer (needs a built machine).
+        TabToggle { label: "Transduce"; visible: ctl.built; checked: vwin.leftTab === "transduce" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "transduce"; vwin.leftCollapsed = false } }
         Item { Layout.fillHeight: true }
     }
 
@@ -812,7 +1058,14 @@ StudioWindow {
 
                 StackLayout {
                     anchors.fill: parent
-                    currentIndex: vwin.leftTab === "build" ? 0 : (vwin.leftTab === "style" ? 1 : 2)
+                    currentIndex: vwin.leftTab === "build" ? 0
+                                  : (vwin.leftTab === "style" ? 1
+                                  : (vwin.leftTab === "log" ? 2
+                                  : (vwin.leftTab === "steps" ? 3
+                                  : (vwin.leftTab === "analysis" ? 4
+                                  : (vwin.leftTab === "test" ? 5
+                                  : (vwin.leftTab === "compare" ? 6
+                                  : (vwin.leftTab === "practice" ? 7 : 8)))))))
 
                     // ----- Build tab: the definition form (Σ, S, δ, s₀, F) -----
                     ColumnLayout {
@@ -847,6 +1100,43 @@ StudioWindow {
                                     id: fieldsCol
                                     anchors { left: parent.left; right: parent.right; top: parent.top }
                                     spacing: 10
+
+                                    // Generate an ε-NFA from a regular expression (Thompson's
+                                    // construction). Single-character symbols; operators | * + ? ( )
+                                    // and ε. Fills the form below and narrates the build in Steps.
+                                    Label { text: "Regular expression  (→ NFA, Thompson)"; color: Theme.textMuted; font.pixelSize: 12 }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Frame {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 34
+                                            background: Rectangle {
+                                                color: Theme.panelBg; radius: 6
+                                                border.color: vwin.regexError.length ? "#ef4444" : Theme.panelBorder
+                                            }
+                                            TextField {
+                                                id: regexField
+                                                anchors.fill: parent
+                                                anchors.margins: 2
+                                                background: null
+                                                color: Theme.textPrimary
+                                                placeholderText: "e.g. (a|b)*abb"
+                                                selectByMouse: true
+                                                onAccepted: vwin.buildFromRegex()
+                                                onTextChanged: if (vwin.regexError.length) vwin.regexError = ""
+                                            }
+                                        }
+                                        UiButton { text: "→ NFA"; onClicked: vwin.buildFromRegex() }
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: vwin.regexError.length > 0
+                                        text: "Regex error: " + vwin.regexError
+                                        color: "#ef4444"; font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.panelBorder }
 
                                     Label { text: "Symbols  (Σ, comma- or newline-separated)"; color: Theme.textMuted; font.pixelSize: 12 }
                                     Frame {
@@ -1169,10 +1459,11 @@ StudioWindow {
                                 text: "Build / Update"
                                 Layout.fillWidth: true
                                 highlighted: true
-                                onClicked: vwin.rebuild()
+                                onClicked: { vwin.clearTransform(); vwin.rebuild() }
                             }
                         }
-                        // DFA / NFA badge + subset-construction conversion (shown once built).
+                        // DFA / NFA badge + teaching transforms (shown once built):
+                        // Convert to DFA for an NFA, Minimize for a non-minimal DFA.
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
@@ -1189,7 +1480,42 @@ StudioWindow {
                                     color: "#ffffff"; font.bold: true; font.pixelSize: 12
                                 }
                             }
+                            // "minimal" chip: this DFA is already the unique minimal one.
+                            Rectangle {
+                                radius: 4
+                                visible: ctl.deterministic && ctl.minimal
+                                Layout.preferredHeight: 22
+                                Layout.preferredWidth: minimalText.implicitWidth + 18
+                                color: Theme.button
+                                border.color: Theme.panelBorder; border.width: 1
+                                Text {
+                                    id: minimalText
+                                    anchors.centerIn: parent
+                                    text: "minimal"
+                                    color: Theme.textMuted; font.pixelSize: 11
+                                }
+                            }
                             Item { Layout.fillWidth: true }
+                            UiButton {
+                                id: toRegexBtn
+                                text: "To regex"
+                                onClicked: vwin.toRegex()
+                                ToolTip.visible: toRegexBtn.hovered
+                                ToolTip.text: "Derive a regular expression (state elimination)"
+                            }
+                            UiButton {
+                                id: distinguishBtn
+                                text: "Distinguish"
+                                visible: ctl.deterministic
+                                onClicked: vwin.distinguish()
+                                ToolTip.visible: distinguishBtn.hovered
+                                ToolTip.text: "Myhill–Nerode table: which states are distinguishable, and why"
+                            }
+                            UiButton {
+                                text: "Minimize"
+                                visible: ctl.deterministic && !ctl.minimal
+                                onClicked: vwin.minimize()
+                            }
                             UiButton {
                                 text: "Convert to DFA"
                                 visible: !ctl.deterministic
@@ -1209,6 +1535,24 @@ StudioWindow {
 
                     // ----- Log tab: per-step run trace + muted activity events -----
                     LogPanel { ctl: ctl; win: vwin; graph: graph }
+
+                    // ----- Steps tab: the recorded derivation of a transform -----
+                    DerivationPanel { ctl: ctl; win: vwin; graph: graph; graph3: graph3d }
+
+                    // ----- Analysis tab: language properties of the built machine -----
+                    AnalysisPanel { ctl: ctl; active: vwin.leftTab === "analysis" && !vwin.leftCollapsed }
+
+                    // ----- Test tab: batch word tester -----
+                    BatchTestPanel { ctl: ctl }
+
+                    // ----- Compare tab: language equivalence vs another window -----
+                    ComparePanel { ctl: ctl; win: vwin; active: vwin.leftTab === "compare" && !vwin.leftCollapsed }
+
+                    // ----- Practice tab: auto-graded exercises -----
+                    PracticePanel { ctl: ctl; win: vwin; active: vwin.leftTab === "practice" && !vwin.leftCollapsed }
+
+                    // ----- Transduce tab: Moore/Mealy transducers -----
+                    TransducePanel { ctl: ctl; win: vwin; active: vwin.leftTab === "transduce" && !vwin.leftCollapsed }
                 }   // end StackLayout
             }   // end ZoomPane (control pane)
         }   // end control panel
@@ -1255,6 +1599,10 @@ StudioWindow {
                     canvasFull: vwin.canvasFull
                     use3D: vwin.use3D
                     locked: vwin.editLocked
+                    // Transducer output overlay (opt-in via the Transduce tab).
+                    transducerOverlay: ctl.transducerOverlay ? ctl.transducerKind : ""
+                    transducerStateOut: ctl.transducerStateOutputs
+                    transducerEdgeOut: ctl.transducerEdgeOutputs
                     docName: vwin.currentFileName().replace(/\.json$/i, "")
                     canUndo: vwin.canUndo
                     canRedo: vwin.canRedo
@@ -1280,6 +1628,10 @@ StudioWindow {
                     symbolAbbrev: graph.symbolAbbrev
                     edgeAbbrev: graph.edgeAbbrev
                     graph2d: graph                       // edit aliases through the 2D view (canonical owner)
+                    // Transducer output overlay (shared source with the 2D view).
+                    transducerOverlay: ctl.transducerOverlay ? ctl.transducerKind : ""
+                    transducerStateOut: ctl.transducerStateOutputs
+                    transducerEdgeOut: ctl.transducerEdgeOutputs
                     canvasFull: vwin.canvasFull
                     use3D: vwin.use3D
                     locked: vwin.editLocked

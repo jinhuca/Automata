@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(fsm_studio VERSION 1.3.3 LANGUAGES CXX)
+project(fsm_studio VERSION 1.4.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,8 +33,29 @@ qt_add_executable(appFsmStudio
     FsmFileStore.h
     FsmCodecs.cpp
     FsmCodecs.h
+    FsmHandout.cpp
+    FsmHandout.h
     FsmConvert.cpp
     FsmConvert.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    FsmRegex.cpp
+    FsmRegex.h
+    FsmToRegex.cpp
+    FsmToRegex.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmClosure.cpp
+    FsmClosure.h
+    FsmNerode.cpp
+    FsmNerode.h
+    FsmTransduce.cpp
+    FsmTransduce.h
+    FsmPump.cpp
+    FsmPump.h
+    Derivation.h
     LineHighlighter.cpp
     LineHighlighter.h
     WinWindowChrome.cpp
@@ -88,6 +109,12 @@ qt_add_qml_module(appFsmStudio
         # Docked / side panels.
         qml/panels/StylePanel.qml
         qml/panels/LogPanel.qml
+        qml/panels/DerivationPanel.qml
+        qml/panels/AnalysisPanel.qml
+        qml/panels/BatchTestPanel.qml
+        qml/panels/ComparePanel.qml
+        qml/panels/PracticePanel.qml
+        qml/panels/TransducePanel.qml
         qml/panels/ZoomPane.qml
         qml/panels/TitleBar.qml
         # Knowledge (help) pages.
@@ -133,6 +160,12 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/qml" PREFIX "Qmls" FILES
     qml/views/graph3d/Overlay3D.qml
     qml/panels/StylePanel.qml
     qml/panels/LogPanel.qml
+    qml/panels/DerivationPanel.qml
+    qml/panels/AnalysisPanel.qml
+    qml/panels/BatchTestPanel.qml
+    qml/panels/ComparePanel.qml
+    qml/panels/PracticePanel.qml
+    qml/panels/TransducePanel.qml
     qml/panels/ZoomPane.qml
     qml/panels/TitleBar.qml
     qml/knowledge/KnowledgePage.qml
@@ -205,6 +238,169 @@ qt_add_executable(tst_fsmcodecs
 target_include_directories(tst_fsmcodecs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tst_fsmcodecs PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME fsmcodecs COMMAND tst_fsmcodecs)
+
+# Handout HTML builder (PDF handout of a machine). FsmHandout.cpp also carries the
+# QtGui PDF writer, so the test links Qt6::Gui; it only exercises the pure buildHtml.
+qt_add_executable(tst_fsmhandout
+    tests/tst_fsmhandout.cpp
+    FsmHandout.cpp
+    FsmHandout.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmhandout PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmhandout PRIVATE Qt6::Test Qt6::Gui)
+add_test(NAME fsmhandout COMMAND tst_fsmhandout)
+
+# Minimization tests (Moore partition refinement + the derivation trace). Pure
+# QtCore + fsmdef, so they live alongside the parser/codecs tests.
+qt_add_executable(tst_fsmminimize
+    tests/tst_fsmminimize.cpp
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmminimize PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmminimize PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmminimize COMMAND tst_fsmminimize)
+
+# Regex → NFA tests (Thompson's construction). Pure QtCore + fsmdef.
+qt_add_executable(tst_fsmregex
+    tests/tst_fsmregex.cpp
+    FsmRegex.cpp
+    FsmRegex.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmregex PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmregex PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmregex COMMAND tst_fsmregex)
+
+# FSM → regex tests (state elimination), verified by round-trip through fsmregex.
+qt_add_executable(tst_fsmtoregex
+    tests/tst_fsmtoregex.cpp
+    FsmToRegex.cpp
+    FsmToRegex.h
+    FsmRegex.cpp
+    FsmRegex.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmtoregex PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmtoregex PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmtoregex COMMAND tst_fsmtoregex)
+
+# Language-analysis tests (empty / finite / universal / shortest words).
+qt_add_executable(tst_fsmanalyze
+    tests/tst_fsmanalyze.cpp
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmanalyze PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmanalyze PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmanalyze COMMAND tst_fsmanalyze)
+
+# Language-equivalence tests (product subset-construction BFS + counterexample),
+# linking fsmanalyze to confirm each counterexample is genuinely distinguishing.
+qt_add_executable(tst_fsmequiv
+    tests/tst_fsmequiv.cpp
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmequiv PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmequiv PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmequiv COMMAND tst_fsmequiv)
+
+# Closure-operation tests (complement / union / intersection / difference),
+# checked pointwise against the defining boolean identity + fsmequiv/fsmanalyze
+# invariants. Pure QtCore + fsmdef.
+qt_add_executable(tst_fsmclosure
+    tests/tst_fsmclosure.cpp
+    FsmClosure.cpp
+    FsmClosure.h
+    FsmConvert.cpp
+    FsmConvert.h
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmclosure PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmclosure PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmclosure COMMAND tst_fsmclosure)
+
+# Myhill–Nerode distinguishability tests (table-filling partition). Pure QtCore +
+# fsmdef.
+qt_add_executable(tst_fsmnerode
+    tests/tst_fsmnerode.cpp
+    FsmNerode.cpp
+    FsmNerode.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmnerode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmnerode PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmnerode COMMAND tst_fsmnerode)
+
+# Transducer tests (Moore / Mealy simulation + Mealy↔Moore conversion). Pure
+# QtCore + fsmdef.
+qt_add_executable(tst_fsmtransduce
+    tests/tst_fsmtransduce.cpp
+    FsmTransduce.cpp
+    FsmTransduce.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmtransduce PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmtransduce PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmtransduce COMMAND tst_fsmtransduce)
+
+# Pumping-lemma tool: determinise, find a pumpable word ≥ p, decompose x y z and
+# pump. Pure QtCore + fsmdef (+ fsmconvert / fsmanalyze / fsmminimize).
+qt_add_executable(tst_fsmpump
+    tests/tst_fsmpump.cpp
+    FsmPump.cpp
+    FsmPump.h
+    FsmConvert.cpp
+    FsmConvert.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmpump PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmpump PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmpump COMMAND tst_fsmpump)
 
 # Guard against drift: fail the build if fsm.hpp wasn't regenerated after fsm.ixx
 # changed. Skipped (with a notice) when no Python interpreter is available.

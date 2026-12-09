@@ -50,6 +50,46 @@ Item {
     }
     Component.onCompleted: root._recomputeChipW()
 
+    // Monospace metrics used to size the horizontal-scroll width of the Run Trace and
+    // Activity views. We measure the widest line here instead of reading the TextArea's
+    // implicitWidth: a RichText implicitWidth depends on the set width, so feeding it
+    // back into contentWidth (and contentWidth back into the TextArea width) forms a
+    // binding loop — the engine then strands the view at a stale, clipped width. A
+    // measured width is independent of the TextArea geometry, so no loop and resizing
+    // re-lays-out at once. Recomputed imperatively (reads advanceWidth) for the same
+    // self-dependency reason as stepChipW.
+    TextMetrics { id: traceMetrics; font.family: "Consolas"; font.pixelSize: 13 }
+    TextMetrics { id: activityMetrics; font.family: "Consolas"; font.pixelSize: 11 }
+    property real traceContentW: 0
+    property real activityContentW: 0
+    function _recomputeTraceW() {
+        var rows = root.ctl ? root.ctl.runTrace : []
+        var maxw = 0
+        for (var i = 0; i < rows.length; i++) {
+            var m = rows[i]
+            traceMetrics.text = "▶ " + root.stepLine(m)   // current-step marker is the widest prefix
+            if (traceMetrics.advanceWidth > maxw) maxw = traceMetrics.advanceWidth
+            for (var e = 0; e < m.entry.length; e++) {
+                traceMetrics.text = "      ≫ entry  " + m.entry[e]
+                if (traceMetrics.advanceWidth > maxw) maxw = traceMetrics.advanceWidth
+            }
+            for (var x = 0; x < m.exit.length; x++) {
+                traceMetrics.text = "      ≫ exit   " + m.exit[x]
+                if (traceMetrics.advanceWidth > maxw) maxw = traceMetrics.advanceWidth
+            }
+        }
+        root.traceContentW = maxw > 0 ? Math.ceil(maxw) + 24 : 0
+    }
+    function _recomputeActivityW() {
+        var lines = ("" + (root.ctl ? root.ctl.log : "")).split("\n")
+        var maxw = 0
+        for (var i = 0; i < lines.length; i++) {
+            activityMetrics.text = lines[i]
+            if (activityMetrics.advanceWidth > maxw) maxw = activityMetrics.advanceWidth
+        }
+        root.activityContentW = maxw > 0 ? Math.ceil(maxw) + 24 : 0
+    }
+
     function fmtSet(a) { return (a && a.length === 1) ? a[0] : "{" + (a ? a.join(",") : "") + "}" }
     function pad(n, w) { var s = "" + n; while (s.length < w) s = "0" + s; return s }
     function stepLine(m) {
@@ -229,10 +269,20 @@ Item {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    // contentWidth tracks the viewport AND a text-MEASURED width
+                    // (root.traceContentW) — not traceArea.implicitWidth, which would form a
+                    // binding loop (see _recomputeTraceW). This stays reactive to resizes
+                    // without the loop, so widening the panel re-lays-out immediately.
+                    contentWidth: Math.max(width, root.traceContentW)
+                    contentHeight: Math.max(height, traceArea.implicitHeight)
+                    onWidthChanged: Qt.callLater(returnToBounds)
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                     TextArea.flickable: TextArea {
                         id: traceArea
+                        // As wide as the content so NoWrap lines render in full (not clipped
+                        // at the viewport width); the Flickable scrolls them horizontally.
+                        width: traceFlick.contentWidth
                         readOnly: true
                         selectByMouse: true
                         textFormat: TextEdit.RichText
@@ -242,8 +292,8 @@ Item {
                         // Keep each entry on one line; scroll horizontally to read long ones.
                         wrapMode: TextEdit.NoWrap
                         background: null
-                        // Follow the run by scrolling the view to the bottom (pinned left).
-                        onTextChanged: Qt.callLater(root.followTraceEnd)
+                        // Refresh the measured width, then follow the run to the bottom.
+                        onTextChanged: { root._recomputeTraceW(); Qt.callLater(root.followTraceEnd) }
                     }
                 }
 
@@ -284,10 +334,16 @@ Item {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    // Same measured-width scheme as Run Trace (see _recomputeActivityW) so
+                    // resizing re-lays-out the NoWrap lines immediately with no binding loop.
+                    contentWidth: Math.max(width, root.activityContentW)
+                    contentHeight: Math.max(height, activityArea.implicitHeight)
+                    onWidthChanged: Qt.callLater(returnToBounds)
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                     TextArea.flickable: TextArea {
                         id: activityArea
+                        width: activityFlick.contentWidth
                         readOnly: true
                         selectByMouse: true
                         text: root.ctl ? root.ctl.log : ""
@@ -295,7 +351,7 @@ Item {
                         // Keep each entry on one line; scroll horizontally to read long ones.
                         wrapMode: TextEdit.NoWrap
                         background: null
-                        onTextChanged: Qt.callLater(root.followActivityEnd)
+                        onTextChanged: { root._recomputeActivityW(); Qt.callLater(root.followActivityEnd) }
                     }
                 }
             }

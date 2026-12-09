@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "definition": {
+        "symbols": "a, b",
+        "states": "s0, A1, A2",
+        "transitions": "s0, a, A1\ns0, b, s0\nA1, a, A2\nA1, b, s0\nA2, a, A1\nA2, b, s0",
+        "initial": "s0",
+        "accept": "A1, A2"
+    },
+    "run": {
+        "stepInterval": 700,
+        "word": "a b a"
+    }
+}

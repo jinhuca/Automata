@@ -84,6 +84,10 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        // Reserve space for the vertical scrollbar so it sits beside the content
+        // instead of overlaying the pane's right edge.
+        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+        rightPadding: ScrollBar.vertical.visible ? ScrollBar.vertical.width + 4 : 0
         ColumnLayout {
             anchors.fill: parent
             // anchors.leftMargin: 10; anchors.rightMargin: 10

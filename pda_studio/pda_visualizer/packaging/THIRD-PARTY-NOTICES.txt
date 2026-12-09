@@ -1,5 +1,5 @@
-PDA visualizer — third-party notices
-=====================================
+PDA Studio — third-party notices
+================================
 
 This application is built with the Qt framework (Qt 6) and is distributed
 with Qt's dynamically-linked libraries under the terms of the GNU Lesser

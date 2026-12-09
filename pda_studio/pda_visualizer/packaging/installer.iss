@@ -1,12 +1,18 @@
-; Inno Setup script for the PDA visualizer (Windows x64).
+; Inno Setup script for PDA Studio (Windows x64).
 ; Compile with:  ISCC.exe packaging\installer.iss
 ; (run packaging\package.ps1 to build + deploy + compile in one step).
 ; Paths are relative to this .iss file (packaging\).
 
-#define AppName "PDA visualizer"
-; Filesystem-safe name for Start-menu folder / shortcut files.
-#define ShortcutName "PDA Visualizer"
-#define AppVersion "1.0.0"
+#define AppName "PDA Studio"
+; Name for Start-menu folder / shortcut files.
+#define ShortcutName "PDA Studio"
+; Version is injected by package.ps1 (/DAppVersion=…) from the CMake project
+; version — the single source of truth (pda_visualizer\CMakeLists.txt) — so the
+; installer can't drift from the app's baked-in version. The fallback below is only
+; used when compiling installer.iss directly.
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
 #define AppExe "appPdaStudio.exe"
 #define AppPublisher "PDA Studio"
 #define DistDir "..\build-release\dist"

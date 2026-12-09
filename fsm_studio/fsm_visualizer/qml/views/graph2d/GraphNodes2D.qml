@@ -4,7 +4,7 @@ import QtQuick
 import FsmStudio
 
 // Draggable state nodes for the 2D view: per-state disc (role-coloured, pulses on
-// (re)entry), selection ring, accepting double-ring, name label, hover banner,
+// (re)entry), selection ring, accepting inner ring, name label, hover banner,
 // grid-snapped drag, and the UML-style entry/exit action block (draggable around
 // the node). Extracted from GraphView2D.qml; `gv` is the view, `nodeModel` its
 // state ListModel (read as the model and written on drag), `content` the zoom/pan
@@ -49,12 +49,6 @@ Repeater {
             width: nodeItem.r * 2 + 14; height: width; radius: width / 2
             color: "transparent"; border.color: nodes.gv.currentColor; border.width: 2
         }
-        Rectangle {  // double ring for accepting states
-            visible: nodes.gv.ctl.acceptStates.indexOf(nodeItem.model.name) >= 0
-            anchors.centerIn: parent
-            width: nodeItem.r * 2 + 10; height: width; radius: width / 2
-            color: "transparent"; border.color: nodes.gv.acceptColor; border.width: 2
-        }
         Rectangle {  // neon glow halo behind the disc (faux bloom around the rim)
             visible: nodes.gv.glow
             anchors.centerIn: parent
@@ -72,9 +66,26 @@ Repeater {
             radius: nodeItem.r
             property bool cur: nodes.gv.isActive(nodeItem.model.name)
             onCurChanged: if (cur) pulseAnim.restart()   // pulse when the token arrives
-            color: disc.cur ? nodes.gv.currentColor : nodes.gv.stateFill(nodeItem.model.name)
+            // Active run state wins; otherwise a Steps-panel class tint, if any;
+            // otherwise the normal role colour.
+            readonly property var classTint: nodes.gv.classColors[nodeItem.model.name]
+            color: disc.cur ? nodes.gv.currentColor
+                            : (classTint !== undefined ? classTint
+                                                       : nodes.gv.stateFill(nodeItem.model.name))
             border.color: disc.cur ? Qt.darker(nodes.gv.currentColor, 1.5) : nodes.gv.nodeBorder
             border.width: disc.cur ? 3 : 2
+            // Inner concentric ring marks an accepting (final) state — the standard
+            // automata-theory glyph. Drawn inside the disc (and before the label, so
+            // the name paints on top) rather than as an outer ring, which would sit
+            // in the same zone as the selection ring and neon halo.
+            Rectangle {
+                visible: nodes.gv.ctl.acceptStates.indexOf(nodeItem.model.name) >= 0
+                anchors.centerIn: parent
+                width: nodeItem.r * 2 - 8; height: width; radius: width / 2
+                color: "transparent"
+                border.color: disc.cur ? Qt.darker(nodes.gv.acceptColor, 1.4) : nodes.gv.acceptColor
+                border.width: 2
+            }
             Text {
                 id: nodeLabel
                 visible: nodes.gv.showNodeLabels
@@ -88,7 +99,8 @@ Repeater {
                 elide: Text.ElideRight
                 // Show the alias if one is defined (display-only); the full name
                 // stays in the hover banner. rev is a dependency so it re-evaluates.
-                text: (nodes.gv.rev, nodes.gv.stateLabel(nodeItem.model.name))
+                text: (nodes.gv.rev, nodes.gv.transducerOverlay, nodes.gv.transducerStateOut,
+                       nodes.gv.stateLabel(nodeItem.model.name))
                 font.bold: true; font.pixelSize: 13
                 color: disc.cur ? "#1c1917" : nodes.gv.stateLabelColor(nodeItem.model.name)
             }

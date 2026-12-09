@@ -1,4 +1,4 @@
-# Build, deploy and package the PDA visualizer into a Windows installer.
+# Build, deploy and package PDA Studio into a Windows installer.
 #
 #   powershell -ExecutionPolicy Bypass -File packaging\package.ps1 [-Trim] [-Minimal]
 #
@@ -132,7 +132,14 @@ if ($SignToolCmd) {
 
 Write-Host "==> Compiling installer (Inno Setup)"
 if (-not $Iscc -or -not (Test-Path $Iscc)) { throw "Inno Setup (ISCC.exe) not found. Install it or pass -Iscc <path>." }
-$isccArgs = @((Join-Path $pkg "installer.iss"))
+# Single-source the installer version from the CMake project version so the
+# installer's AppVersion / filename can't drift from the app's baked-in version.
+$cmakeTxt = Get-Content (Join-Path $root "CMakeLists.txt") -Raw
+$verMatch = [regex]::Match($cmakeTxt, 'project\s*\(\s*pda_studio\s+VERSION\s+([0-9][0-9.]*)')
+if (-not $verMatch.Success) { throw "Could not read project VERSION from $root\CMakeLists.txt" }
+$AppVersion = $verMatch.Groups[1].Value
+Write-Host "    Version $AppVersion (from CMakeLists.txt)"
+$isccArgs = @("/DAppVersion=$AppVersion", (Join-Path $pkg "installer.iss"))
 if ($SignToolCmd) { $isccArgs = @("/DSIGN", "/Ssigntool=$SignToolCmd `$f") + $isccArgs }
 & $Iscc @isccArgs
 

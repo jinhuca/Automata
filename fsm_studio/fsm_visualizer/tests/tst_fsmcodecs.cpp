@@ -54,6 +54,20 @@ class TstFsmCodecs : public QObject {
     void enumExportRoundTrips();
     // Enum NFA export -> importCpp recovers the ε-move and nondeterminism.
     void enumNfaRoundTripsEpsilon();
+    // JFLAP export carries type=fa, initial/final markers, and an empty <read/> for ε.
+    void jflapExportShape();
+    // JFLAP export -> importJflap reproduces the machine (incl. ε and nondeterminism).
+    void jflapRoundTrips();
+    // A hand-written JFLAP file (id-based, with x/y layout) imports correctly, with
+    // an empty/absent <read> read back as an ε-move.
+    void jflapImportsExternalFile();
+    // TikZ export carries the automata-library preamble, picture scaffold, initial/
+    // accepting node options, labels as node text, ε as \varepsilon, and loop above.
+    void tikzExportShape();
+    // Parallel transitions collapse into one joined label; a reciprocal pair bends.
+    void tikzMergesParallelAndBendsReciprocal();
+    // LaTeX specials in state/symbol labels are escaped so the picture compiles.
+    void tikzEscapesLatexSpecials();
 };
 
 void TstFsmCodecs::enumCleanIdentifiers()
@@ -242,6 +256,146 @@ void TstFsmCodecs::enumNfaRoundTripsEpsilon()
     QVERIFY(trs.contains(QStringLiteral("q0, a, q2")));
     QVERIFY(trs.contains(QStringLiteral("q1, %1, q2").arg(fsmdef::kEpsilon))); // ε-move
     QVERIFY(!in.value("symbols").toString().contains(fsmdef::kEpsilon));
+}
+
+void TstFsmCodecs::jflapExportShape()
+{
+    FsmDefinition def;
+    def.states = {"q0", "q1"};
+    def.symbols = {"a"};
+    def.initial = "q0";
+    def.accept = {"q1"};
+    def.tr = {edge("q0", "a", "q1"), edge("q1", QString(fsmdef::kEpsilon), "q0")};
+    def.deterministic = false;
+
+    const QString jff = exportJflap(def);
+    QVERIFY2(jff.contains(QStringLiteral("<type>fa</type>")), qPrintable(jff));
+    QVERIFY(jff.contains(QStringLiteral("<initial/>")));
+    QVERIFY(jff.contains(QStringLiteral("<final/>")));
+    // The ε-move is an empty <read/> — not the literal ε glyph.
+    QVERIFY(jff.contains(QStringLiteral("<read/>")));
+    QVERIFY(!jff.contains(fsmdef::kEpsilon));
+    // States carry ids + their names.
+    QVERIFY(jff.contains(QStringLiteral("name=\"q0\"")));
+    QVERIFY(jff.contains(QStringLiteral("name=\"q1\"")));
+}
+
+void TstFsmCodecs::jflapRoundTrips()
+{
+    FsmDefinition def;
+    def.states = {"q0", "q1", "q2"};
+    def.symbols = {"a", "b"};
+    def.initial = "q0";
+    def.accept = {"q2"};
+    def.tr = {edge("q0", "a", "q1"), edge("q0", "a", "q2"),       // nondeterministic
+              edge("q1", QString(fsmdef::kEpsilon), "q2"),         // ε-move
+              edge("q1", "b", "q2")};
+    def.deterministic = false;
+
+    const QVariantMap in = importJflap(exportJflap(def));
+    QVERIFY(!in.isEmpty());
+    QCOMPARE(in.value("initial").toString(), QStringLiteral("q0"));
+    QCOMPARE(in.value("accept").toString(), QStringLiteral("q2"));
+    const QString syms = in.value("symbols").toString();
+    QVERIFY(syms.contains("a"));
+    QVERIFY(syms.contains("b"));
+    QVERIFY(!syms.contains(fsmdef::kEpsilon));           // ε is not a member of Σ
+    const QString states = in.value("states").toString();
+    for (const QString &s : {"q0", "q1", "q2"})
+        QVERIFY2(states.contains(s), qPrintable(states));
+    const QString trs = in.value("transitions").toString();
+    QVERIFY(trs.contains(QStringLiteral("q0, a, q1")));
+    QVERIFY(trs.contains(QStringLiteral("q0, a, q2")));
+    QVERIFY(trs.contains(QStringLiteral("q1, b, q2")));
+    QVERIFY(trs.contains(QStringLiteral("q1, %1, q2").arg(fsmdef::kEpsilon)));  // ε-move
+}
+
+void TstFsmCodecs::jflapImportsExternalFile()
+{
+    // A minimal document as JFLAP itself writes one: id-based states with x/y
+    // layout, a name attribute, <initial/>/<final/> markers, and a self-loop with an
+    // empty <read/> (ε). The layout must be ignored and ε recovered.
+    const QString jff = QStringLiteral(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n"
+        "<structure>\n"
+        "  <type>fa</type>\n"
+        "  <automaton>\n"
+        "    <state id=\"0\" name=\"start\"><x>100.0</x><y>120.0</y><initial/></state>\n"
+        "    <state id=\"1\" name=\"done\"><x>300.0</x><y>120.0</y><final/></state>\n"
+        "    <transition><from>0</from><to>1</to><read>a</read></transition>\n"
+        "    <transition><from>1</from><to>1</to><read/></transition>\n"
+        "  </automaton>\n"
+        "</structure>\n");
+
+    const QVariantMap in = importJflap(jff);
+    QVERIFY(!in.isEmpty());
+    QCOMPARE(in.value("initial").toString(), QStringLiteral("start"));
+    QCOMPARE(in.value("accept").toString(), QStringLiteral("done"));
+    QCOMPARE(in.value("symbols").toString(), QStringLiteral("a"));
+    const QString states = in.value("states").toString();
+    QVERIFY(states.contains("start"));
+    QVERIFY(states.contains("done"));
+    const QString trs = in.value("transitions").toString();
+    QVERIFY(trs.contains(QStringLiteral("start, a, done")));
+    QVERIFY(trs.contains(QStringLiteral("done, %1, done").arg(fsmdef::kEpsilon)));  // empty <read/> ⇒ ε
+}
+
+void TstFsmCodecs::tikzExportShape()
+{
+    FsmDefinition def;
+    def.states = {"q0", "q1"};
+    def.symbols = {"a"};
+    def.initial = "q0";
+    def.accept = {"q1"};
+    def.tr = {edge("q0", "a", "q1"), edge("q1", QString(fsmdef::kEpsilon), "q1")};
+    def.deterministic = false;
+
+    const QString tex = exportTikz(def);
+    // Preamble hints + picture scaffold.
+    QVERIFY2(tex.contains(QStringLiteral("\\usetikzlibrary{automata")), qPrintable(tex));
+    QVERIFY(tex.contains(QStringLiteral("\\begin{tikzpicture}")));
+    QVERIFY(tex.contains(QStringLiteral("\\end{tikzpicture}")));
+    // Initial / accepting node options, and the real labels as node text.
+    QVERIFY(tex.contains(QStringLiteral("state, initial]")));
+    QVERIFY(tex.contains(QStringLiteral("state, accepting]")));
+    QVERIFY(tex.contains(QStringLiteral("{q0}")));
+    QVERIFY(tex.contains(QStringLiteral("{q1}")));
+    // ε renders as \varepsilon, never the raw glyph; the self-loop uses loop above.
+    QVERIFY(tex.contains(QStringLiteral("$\\varepsilon$")));
+    QVERIFY(!tex.contains(fsmdef::kEpsilon));
+    QVERIFY(tex.contains(QStringLiteral("edge [loop above]")));
+    QVERIFY(tex.contains(QStringLiteral("node {a}")));
+}
+
+void TstFsmCodecs::tikzMergesParallelAndBendsReciprocal()
+{
+    FsmDefinition def;
+    def.states = {"q0", "q1"};
+    def.symbols = {"a", "b"};
+    def.initial = "q0";
+    def.tr = {edge("q0", "a", "q1"), edge("q0", "b", "q1"),  // parallel q0→q1
+              edge("q1", "a", "q0")};                         // reciprocal q1→q0
+    def.deterministic = false;
+
+    const QString tex = exportTikz(def);
+    // Parallel transitions collapse to one edge with a joined label.
+    QVERIFY2(tex.contains(QStringLiteral("node {a, b}")), qPrintable(tex));
+    // Both directions of the reciprocal pair bend so they don't overlap.
+    QCOMPARE(tex.count(QStringLiteral("edge [bend left]")), 2);
+}
+
+void TstFsmCodecs::tikzEscapesLatexSpecials()
+{
+    FsmDefinition def;
+    def.states = {"a_b", "c#d"};
+    def.symbols = {"x"};
+    def.initial = "a_b";
+    def.tr = {edge("a_b", "x", "c#d")};
+
+    const QString tex = exportTikz(def);
+    // Underscore and hash are escaped so the labels compile as LaTeX text.
+    QVERIFY2(tex.contains(QStringLiteral("{a\\_b}")), qPrintable(tex));
+    QVERIFY(tex.contains(QStringLiteral("{c\\#d}")));
 }
 
 QTEST_MAIN(TstFsmCodecs)

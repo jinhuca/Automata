@@ -17,6 +17,10 @@ import "../../js/Geometry3D.js" as Geometry3D
 Item {
     id: root
     property var ctl
+    // Equivalence-class tint overlay from the Steps panel (state name -> colour).
+    // Mirror of the 2D view's property so the panel can assign to either; 3D node
+    // tinting is a follow-up, so this is accepted but not yet drawn.
+    property var classColors: ({})
     property string runWord: ""          // word to Run; shared with the 2D view
     signal runWordEdited(string w)       // emitted when the 3D field is edited
     signal runWordClearRequested()       // Clear button -> window clears the word as one undo step
@@ -129,10 +133,31 @@ Item {
     property var stateAbbrev: ({})
     property var symbolAbbrev: ({})
     property var edgeAbbrev: ({})
-    function stateLabel(name) { var a = stateAbbrev[name]; return (a && a.length) ? a : name; }
+    // Transducer output overlay (opt-in; mirrors the 2D view). "moore" labels a
+    // state "name / out"; "mealy" labels an edge "symbol / out". Driven from the
+    // view-model by the window, same source of truth as the 2D overlay.
+    property string transducerOverlay: ""     // "" | "moore" | "mealy"
+    property var transducerStateOut: ({})     // state name -> output
+    property var transducerEdgeOut: ({})      // "from\u001fsymbol" -> output
+    function stateLabel(name) {
+        var a = stateAbbrev[name]; var base = (a && a.length) ? a : name;
+        if (transducerOverlay === "moore") {
+            var o = transducerStateOut[name];
+            if (o && o.length) return base + " / " + o;
+        }
+        return base;
+    }
     function symbolLabel(sym)  { var a = symbolAbbrev[sym]; return (a && a.length) ? a : sym; }
-    // Per-edge alias wins, else the symbol's alias, else the raw symbol.
-    function edgeLabel(t) { var a = edgeAbbrev[edgeKey(t)]; return (a && a.length) ? a : symbolLabel(t.symbol); }
+    // Per-edge alias wins, else the symbol's alias, else the raw symbol. With the
+    // Mealy overlay on, the transition's output is appended as "symbol / out".
+    function edgeLabel(t) {
+        var a = edgeAbbrev[edgeKey(t)]; var base = (a && a.length) ? a : symbolLabel(t.symbol);
+        if (transducerOverlay === "mealy") {
+            var o = transducerEdgeOut[t.from + "\u001f" + t.symbol];
+            if (o && o.length) return base + " / " + o;
+        }
+        return base;
+    }
     // Transition legend rows: alias + decoded "from —symbol→ to".
     function edgeAbbrevList() { return GraphCommon.edgeAbbrevRows(edgeAbbrev); }
     function abbrevList(map) { return GraphCommon.abbrevRows(map); }
@@ -254,7 +279,7 @@ Item {
     }
 
     readonly property var states: ctl ? ctl.states : []
-    readonly property int nodeR: 22                               // base sphere radius (desktop-compact default)
+    readonly property int nodeR: 16                               // base sphere radius (compact default; Size slider scales it)
     readonly property real nr: nodeR * nodeScale                  // effective radius (size slider)
     readonly property real layoutR: 120 + 22 * Math.max(1, states.length)
 
@@ -284,6 +309,51 @@ Item {
     property var edgeLabelColors: ({})  // key -> per-edge label colour override
     property var edgeLabelOffsets: ({}) // key -> vector3d label offset (added to the default label spot)
     function edgeKey(t) { return GraphCommon.edgeKey(t); }
+
+    // Transitions grouped by ordered (from → to) pair, so several symbols between
+    // the same two states (and all self-loops on one state) render as ONE tube/ring
+    // carrying a joined "a, b" label — mirroring the 2D view. `rep` is the edgeKey
+    // of the first member in list order: the representative that actually draws (and
+    // whose curve/anchor overrides the merged edge uses). Keyed on the live
+    // transitions, so per-symbol override persistence (edgeKey) is untouched.
+    readonly property var edgeGroups: {
+        var g = ({}), tl = ctl ? ctl.transitions : [];
+        for (var i = 0; i < tl.length; i++) {
+            var t = tl[i], pk = t.from + "\u001f" + t.to, k = edgeKey(t);
+            if (g[pk] === undefined) g[pk] = { rep: k, repT: t, keys: [], trans: [] };
+            g[pk].keys.push(k);
+            g[pk].trans.push(t);
+        }
+        return g;
+    }
+    function groupOf(t) { return edgeGroups[t.from + "\u001f" + t.to]; }
+    // Does this transition draw its group's single tube/label? (the representative)
+    function isPrimaryEdge(t) { var grp = groupOf(t); return !grp || grp.rep === edgeKey(t); }
+    // The representative transition of t's group — whose path the token follows and
+    // whose geometry the one merged tube uses. t itself when the pair is single.
+    function repTransOf(t) { var grp = groupOf(t); return grp ? grp.repT : t; }
+    // The merged on-canvas label: each member's display label (alias/symbol, plus
+    // any Mealy output), de-duplicated and joined by ", ".
+    function groupLabel(t) {
+        var grp = groupOf(t);
+        if (!grp) return edgeLabel(t);
+        var seen = ({}), parts = [];
+        for (var i = 0; i < grp.trans.length; i++) {
+            var lab = edgeLabel(grp.trans[i]);
+            if (seen[lab]) continue;
+            seen[lab] = true; parts.push(lab);
+        }
+        return parts.join(", ");
+    }
+    // Hot when ANY symbol of the group fired this step — the merged tube highlights
+    // as a unit.
+    function groupHot(t) {
+        var grp = groupOf(t);
+        if (!grp) return !!firedKeys[edgeKey(t)];
+        for (var i = 0; i < grp.keys.length; i++) if (firedKeys[grp.keys[i]]) return true;
+        return false;
+    }
+
     // Effective per-edge label colour/offset for the renderer.
     function edgeLabelColorFor(key) { var c = edgeLabelColors[key]; return (c !== undefined) ? c : colLabelEff; }
     function edgeLabelOffset(key) { var o = edgeLabelOffsets[key]; return (o !== undefined) ? o : Qt.vector3d(0, 0, 0); }
@@ -706,6 +776,57 @@ Item {
     function camDist(wp) { return camera.scenePosition.minus(wp).length(); }
     function labelScale(wp) { var s = camDist(wp) / labelRef; return Qt.vector3d(s, s, s); }
 
+    // De-overlapped 3D label offsets — the parity of the 2D view's labelLayout().
+    // Billboard labels keep a constant on-screen size, so two edges whose label points
+    // land close together in the scene (classically an a↔b pair, or several edges into
+    // one node) pile up. Compute each primary edge's label world-point and, for pairs
+    // close in the ground plane at a similar height, stack them apart along world-Y.
+    // Approximate — perspective means world distance ≠ screen distance — but it clears
+    // the worst coincidences. Recomputed on any layout change via posRev.
+    property var labelAdj3d: labelLayout3d()
+    function labelLayout3d() {
+        posRev; nodeScale; edge3dStyle; curvature3d;   // dependencies
+        var res = ({});
+        if (!ctl) return res;
+        var trans = ctl.transitions, items = [];
+        for (var k = 0; k < trans.length; k++) {
+            var t = trans[k];
+            if (!isPrimaryEdge(t)) continue;           // one label per merged edge
+            var key = edgeKey(t), bp;
+            if (t.from === t.to) {
+                var lg = selfLoopGeom(t.from, k, key);
+                if (!lg) continue;
+                bp = lg.labelPos;
+            } else {
+                var ev = edgeXform(t.from, t.to, key);
+                if (!ev) continue;
+                bp = samplePath(ev.path, labelAlong).plus(Qt.vector3d(0, 12, 0));
+            }
+            items.push({ key: key, b0: bp, p: bp });
+        }
+        var thr = nr * 1.6, minGap = nr * 1.1;         // separation scales with node size
+        for (var iter = 0; iter < 20; iter++) {
+            var any = false;
+            for (var i = 0; i < items.length; i++) {
+                for (var j = i + 1; j < items.length; j++) {
+                    var a = items[i].p, b = items[j].p;
+                    var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+                    if (Math.hypot(dx, dz) >= thr || Math.abs(dy) >= minGap) continue;   // clear
+                    any = true;
+                    var need = (minGap - Math.abs(dy)) / 2 + 0.3;
+                    var sgn = dy >= 0 ? 1 : -1;        // push the lower one down, the upper up
+                    items[i].p = Qt.vector3d(a.x, a.y - sgn * need, a.z);
+                    items[j].p = Qt.vector3d(b.x, b.y + sgn * need, b.z);
+                }
+            }
+            if (!any) break;
+        }
+        for (var m = 0; m < items.length; m++)
+            res[items[m].key] = items[m].p.minus(items[m].b0);   // delta from the base point
+        return res;
+    }
+    function labelAdjOffset(key) { var d = labelAdj3d[key]; return (d !== undefined) ? d : Qt.vector3d(0, 0, 0); }
+
     // --- movable 2D overlay panes (grip-drag + reset), like the 2D CanvasPanes ---
     property var panePos: ({})   // paneName -> {x,y}; empty => default (anchored) spot
     function paneX(name, def) { var p = panePos[name]; return (p && p.x !== undefined) ? p.x : def; }
@@ -713,6 +834,8 @@ Item {
     function resetPanes() { panePos = ({}); }
     // Drag handle shared by the overlay panes; moves `pane` and records its spot.
     property bool paneDragging: false   // true while a pane grip is held (disables orbit)
+    property bool tapeHot: false        // true while the pointer is over the input tape (so a
+                                        // horizontal drag scrolls the tape, not the camera)
     component PaneGrip: MouseArea {
         property Item pane
         property string name
@@ -942,6 +1065,15 @@ Item {
     // derived from it (accepted ⇔ some active state ∈ F), so it lags the same way.
     property var visualActive: []
     function isActive(name) { return visualActive.indexOf(name) >= 0; }
+    // Where the token sits when it is NOT mid-travel (at the start of a run before the
+    // first step, between steps, or paused): on the current active state — the start
+    // state at cursor 0 — rather than the scene origin, which is what samplePath([])
+    // returns. Fixes the token flashing at the origin before the first hop.
+    function tokenRestPos() {
+        if (visualActive && visualActive.length > 0) return posOf(visualActive[0]);
+        if (ctl && ctl.initialState) return posOf(ctl.initialState);
+        return Qt.vector3d(0, 0, 0);
+    }
     readonly property bool visualAccepted: {
         if (!ctl || !ctl.built) return false;
         for (var i = 0; i < visualActive.length; i++)
@@ -975,8 +1107,8 @@ Item {
             // the token travels; onFinished hands off to the new active set.
             // Use the fired edge's key so the token follows the exact rendered path
             // (per-edge tail/head/curve overrides + the same bend), not a default.
-            var he = root.hotEdge;
-            var key = he.from + "\u001f" + he.symbol + "\u001f" + he.to;
+            var he = root.repTransOf(root.hotEdge);   // merged edge draws one tube — ride the representative's path
+            var key = root.edgeKey(he);
             root.tokenPath = root.edgePath(he.from, he.to, key)
                     || [root.posOf(he.from), root.posOf(he.to)];
             tokenAnim.duration = Math.max(150, Math.round((root.ctl.stepInterval || 700) * 0.85));
@@ -1117,8 +1249,13 @@ Item {
         Node {
             id: tokenNode
             visible: root.ctl && (root.ctl.running || tokenAnim.running)
-            position: root.samplePath(root.tokenPath, root.tokenT)   // ride the edge line
-            rotation: root.quatFromYTo(root.sampleDir(root.tokenPath, root.tokenT))  // local +Y = travel dir
+            // Mid-travel: ride the fired edge's polyline. Otherwise rest on the current
+            // active state (the start state at the beginning), never the scene origin.
+            readonly property bool travelling: tokenAnim.running && root.tokenPath.length >= 2
+            position: travelling ? root.samplePath(root.tokenPath, root.tokenT)   // ride the edge line
+                                 : root.tokenRestPos()
+            rotation: travelling ? root.quatFromYTo(root.sampleDir(root.tokenPath, root.tokenT))  // local +Y = travel dir
+                                 : Qt.quaternion(1, 0, 0, 0)
             scale: Qt.vector3d(root.tokenScale3d, root.tokenScale3d, root.tokenScale3d)  // Token-size slider
             Model {   // dot
                 visible: root.tokenStyle3d === "dot"
@@ -1157,7 +1294,7 @@ Item {
         camera: camera
         // Disabled while dragging a node, an edge handle, or an overlay pane so its
         // DragHandler can't grab the gesture and turn the drag into a scene orbit.
-        enabled: root.dragName === "" && root.edgeDrag === "" && !root.paneDragging
+        enabled: root.dragName === "" && root.edgeDrag === "" && !root.paneDragging && !root.tapeHot
     }
 
     // Selection + node drag. Sits above the orbit controller: a press on a node

@@ -1,26 +1,13 @@
 #include "PdaViewModel.h"
 
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
 
-namespace {
-
-// Quote a symbol for generated C++ (std::string literal).
-QString cppStr(const QString& s) { return QStringLiteral("\"%1\"").arg(s); }
-
-QString acceptModeEnum(int m) {
-  switch(m) {
-    case 1: return QStringLiteral("pda::accept_mode::empty_stack");
-    case 2: return QStringLiteral("pda::accept_mode::either");
-    default: return QStringLiteral("pda::accept_mode::final_state");
-  }
-}
-
-}  // namespace
+#include "PdaCodecs.h"
+#include "PdaFileStore.h"
 
 PdaViewModel::PdaViewModel(QObject* parent) : QObject(parent) {
   m_machine.setLogger([this](const QString& line) { appendLog(line); });
@@ -55,30 +42,44 @@ QStringList PdaViewModel::tokenizeWord(const QString& word) const {
 void PdaViewModel::build(const QString& statesCsv, const QString& inputCsv,
                          const QString& stackCsv, const QString& transitionsText,
                          const QString& initial, const QString& initialStack,
-                         const QString& acceptCsv, int acceptMode) {
+                         const QString& acceptCsv, int acceptMode, bool strict) {
   stopRun();
   const auto mode = static_cast<pdadef::AcceptMode>(acceptMode);
-  QString error;
-  QStringList warnings;
-  pdadef::PdaDefinition def;
-  const bool ok = pdadef::parse(statesCsv, inputCsv, stackCsv, transitionsText, initial,
-                                initialStack, acceptCsv, mode, def, error, warnings);
+  pdadef::ParseResult r = pdadef::parseDefinition(statesCsv, inputCsv, stackCsv, transitionsText,
+                                                  initial, initialStack, acceptCsv, mode, strict);
+  const pdadef::PdaDefinition& def = r.def;
+  const QString& error = r.error;
+  const QStringList& warnings = r.warnings;
+  const bool ok = error.isEmpty();
   m_def = def;
   m_transitions = def.transitionsVariant();
   m_error = error;
   m_warnings = warnings;
 
+  // Split the per-line diagnostics into error/warning line lists + a message map
+  // (for the LineHighlighter and the editor hover tooltip).
+  m_txErrorLines.clear();
+  m_txWarningLines.clear();
+  m_txMessages.clear();
+  for(const pdadef::Diagnostic& d : r.diagnostics) {
+    if(d.line < 0) continue;
+    if(d.error) m_txErrorLines << d.line;
+    else m_txWarningLines << d.line;
+    m_txMessages[d.line] << d.message;
+  }
+
   if(ok) {
     m_machine.build(def);
     persistDefinition(statesCsv, inputCsv, stackCsv, transitionsText, initial, initialStack,
-                      acceptCsv, acceptMode);
+                      acceptCsv, acceptMode, strict);
     appendLog(QStringLiteral("Built: %1 states, %2 transitions.")
                   .arg(def.states.size())
                   .arg(def.transitions.size()));
-    startTrace();
+    refreshTrace();
   } else {
     m_machine.clear();
     m_trace.clear();
+    m_runTrace.clear();
     emit traceChanged();
     appendLog(QStringLiteral("Build failed: %1").arg(error));
   }
@@ -92,56 +93,121 @@ void PdaViewModel::loadWord(const QString& word) {
   if(!m_machine.built()) return;
   stopRun();
   m_machine.setInput(tokenizeWord(word));
-  startTrace();
+  refreshTrace();
   appendLog(QStringLiteral("Loaded input \"%1\".").arg(word));
   emit runChanged();
 }
 
 namespace {
-QString joinStack(const QStringList& s) { return s.isEmpty() ? QStringLiteral("—") : s.join(QLatin1Char(' ')); }
-QString joinInput(const QStringList& s) { return s.isEmpty() ? QStringLiteral("—") : s.join(QString()); }
+// Empty stack/input placeholder for the trace display.
+QString dash(const QString& s) { return s.isEmpty() ? QStringLiteral("—") : s; }
 }  // namespace
 
-// Reset the trace to a single "start" line describing the start configuration.
-void PdaViewModel::startTrace() {
+// Rebuild the human-readable text trace (m_trace) and the structured per-step
+// trace (m_runTrace) from the machine's recorded move path, up to the current
+// cursor. Called whenever the run position or the recorded path changes.
+void PdaViewModel::refreshTrace() {
   m_trace.clear();
-  if(m_machine.built()) {
-    m_trace << QStringLiteral("▶ start   (%1)   ⟐ %2   ⊳ %3")
-                   .arg(m_machine.current(), joinStack(m_machine.stack()),
-                        joinInput(m_machine.remaining()));
+  m_runTrace.clear();
+  if(!m_machine.built()) {
+    emit traceChanged();
+    return;
   }
+  const QVariantList steps = m_machine.recordedSteps();
+  if(steps.isEmpty()) {
+    emit traceChanged();
+    return;
+  }
+  const int pos = m_machine.pos();
+  const QVariantMap start = steps.first().toMap();
+  m_trace << QStringLiteral("▶ start   (%1)   ⟐ %2   ⊳ %3")
+                 .arg(start.value(QStringLiteral("state")).toString(),
+                      dash(start.value(QStringLiteral("stack")).toString()),
+                      dash(start.value(QStringLiteral("remaining")).toString()));
+  for(int i = 1; i <= pos && i < steps.size(); ++i) {
+    const QVariantMap m = steps[i].toMap();
+    m_trace << QStringLiteral("%1   %2 → %3   ⟐ %4   ⊳ %5")
+                   .arg(m.value(QStringLiteral("label")).toString(),
+                        m.value(QStringLiteral("from")).toString(),
+                        m.value(QStringLiteral("to")).toString(),
+                        dash(m.value(QStringLiteral("stack")).toString()),
+                        dash(m.value(QStringLiteral("remaining")).toString()));
+    m_runTrace << m;
+  }
+  // Terminal line only when we're at the frontier with nowhere left to go.
+  if(pos == m_machine.frontier() && m_machine.availableMoves().isEmpty())
+    m_trace << (m_machine.accepted() ? QStringLiteral("✓ ACCEPTED")
+                                     : QStringLiteral("■ halted — no more moves"));
   emit traceChanged();
 }
 
-// Apply the index-th available move, append a trace line, and emit the run/step
+// Apply the index-th available move, refresh the trace, and emit the run/step
 // signals (which drive the canvas animation). Returns false if nothing fired.
 bool PdaViewModel::applyMove(int index) {
   if(!m_machine.built()) return false;
-  const QVariantList moves = m_machine.availableMoves();
-  if(index < 0 || index >= moves.size()) return false;
-  const QString label = moves[index].toMap().value(QStringLiteral("label")).toString();
-  const QString from = m_machine.current();
   if(!m_machine.stepIndex(index)) return false;
-
-  m_trace << QStringLiteral("%1   %2 → %3   ⟐ %4   ⊳ %5")
-                 .arg(label, from, m_machine.current(), joinStack(m_machine.stack()),
-                      joinInput(m_machine.remaining()));
-  if(m_machine.availableMoves().isEmpty()) {
-    m_trace << (m_machine.accepted() ? QStringLiteral("✓ ACCEPTED")
-                                     : QStringLiteral("■ halted — no more moves"));
-  }
-  emit traceChanged();
+  refreshTrace();
   emit runChanged();
   emit stepped();
   return true;
 }
 
-void PdaViewModel::stepMove(int index) { applyMove(index); }
+void PdaViewModel::stepMove(int index) {
+  stopRun();
+  applyMove(index);
+}
+
+void PdaViewModel::seek(int pos) {
+  if(!m_machine.built()) return;
+  stopRun();
+  m_machine.seek(pos);
+  refreshTrace();
+  emit runChanged();
+}
+
+void PdaViewModel::stepForward() {
+  if(!m_machine.built()) return;
+  stopRun();
+  if(m_machine.pos() < m_machine.frontier()) {
+    m_machine.seek(m_machine.pos() + 1);
+    refreshTrace();
+    emit runChanged();
+    emit stepped();
+  } else {
+    applyMove(0);  // at the frontier: greedily extend with the first available move
+  }
+}
+
+void PdaViewModel::stepBack() {
+  if(!m_machine.built() || m_machine.pos() == 0) return;
+  stopRun();
+  m_machine.seek(m_machine.pos() - 1);
+  refreshTrace();
+  emit runChanged();
+  emit stepped();
+}
+
+void PdaViewModel::restart() {
+  if(!m_machine.built()) return;
+  stopRun();
+  m_machine.seek(0);
+  refreshTrace();
+  appendLog(QStringLiteral("Restart."));
+  emit runChanged();
+}
+
+void PdaViewModel::play() {
+  if(!m_machine.built()) return;
+  if(m_timer) m_timer->start();
+  emit runChanged();
+}
+
+void PdaViewModel::pause() { stopRun(); }
 
 void PdaViewModel::runWord(const QString& word) {
   if(!m_machine.built()) return;
   m_machine.setInput(tokenizeWord(word));
-  startTrace();
+  refreshTrace();
   appendLog(QStringLiteral("Run \"%1\".").arg(word));
   emit runChanged();
   if(m_timer) m_timer->start();
@@ -149,15 +215,29 @@ void PdaViewModel::runWord(const QString& word) {
 }
 
 void PdaViewModel::autoStep() {
-  // Greedy animation: take the first applicable move. (Nondeterminism is resolved
-  // by choice in manual stepping; the animation just demonstrates one path.)
-  if(!m_machine.built() || m_machine.availableMoves().isEmpty()) {
+  // One tick of an animated run. If the cursor is behind the recorded frontier
+  // (e.g. the user stepped back then pressed play), replay the next recorded move;
+  // otherwise greedily extend the path with the first applicable move. Stop at the
+  // frontier when nothing more can fire.
+  if(!m_machine.built()) {
+    stopRun();
+    emit runChanged();
+    return;
+  }
+  if(m_machine.pos() < m_machine.frontier()) {
+    m_machine.seek(m_machine.pos() + 1);
+    refreshTrace();
+    emit runChanged();
+    emit stepped();
+    return;
+  }
+  if(m_machine.availableMoves().isEmpty()) {
     stopRun();
     emit runChanged();
     return;
   }
   applyMove(0);
-  if(m_machine.availableMoves().isEmpty()) {
+  if(m_machine.pos() >= m_machine.frontier() && m_machine.availableMoves().isEmpty()) {
     stopRun();
     emit runChanged();
   }
@@ -167,7 +247,7 @@ void PdaViewModel::reset() {
   if(!m_machine.built()) return;
   stopRun();
   m_machine.reset();
-  startTrace();
+  refreshTrace();
   appendLog(QStringLiteral("Reset."));
   emit runChanged();
 }
@@ -186,7 +266,11 @@ void PdaViewModel::clearAll() {
   m_transitions.clear();
   m_error.clear();
   m_warnings.clear();
+  m_txErrorLines.clear();
+  m_txWarningLines.clear();
+  m_txMessages.clear();
   m_trace.clear();
+  m_runTrace.clear();
   emit traceChanged();
   emit definitionChanged();
   emit runChanged();
@@ -203,59 +287,61 @@ void PdaViewModel::appendLog(const QString& line) {
   emit logChanged();
 }
 
-QString PdaViewModel::exportCpp() const {
-  if(!m_def.transitions.isEmpty()) {
-    QString out;
-    out += QStringLiteral("pda::npda<std::string, std::string, std::string> m;\n");
-    out += QStringLiteral("m.start(%1).startStack(%2).acceptingBy(%3);\n")
-               .arg(cppStr(m_def.initial), cppStr(m_def.initialStack),
-                    acceptModeEnum(static_cast<int>(m_def.acceptMode)));
-    for(const QString& a : m_def.accept)
-      out += QStringLiteral("m.accept(%1);\n").arg(cppStr(a));
-    for(const pdadef::Transition& t : m_def.transitions) {
-      QStringList push;
-      for(const QString& p : t.push) push << cppStr(p);
-      const QString pushList = QStringLiteral("{%1}").arg(push.join(QStringLiteral(", ")));
-      if(t.input.isEmpty())
-        out += QStringLiteral("m.onEps(%1, %2, %3, %4);\n")
-                   .arg(cppStr(t.from), cppStr(t.pop), cppStr(t.to), pushList);
-      else
-        out += QStringLiteral("m.on(%1, %2, %3, %4, %5);\n")
-                   .arg(cppStr(t.from), cppStr(t.input), cppStr(t.pop), cppStr(t.to), pushList);
-    }
-    return out;
-  }
-  return QString();
+QString PdaViewModel::transitionMessageAt(int line) const {
+  return m_txMessages.value(line).join(QLatin1Char('\n'));
 }
 
+QString PdaViewModel::exportCpp(bool asEnum) const {
+  return pdacodecs::exportCpp(
+      m_def, asEnum ? pdacodecs::CppIdentity::Enum : pdacodecs::CppIdentity::String);
+}
+
+QString PdaViewModel::exportDot() const {
+  if(m_def.transitions.isEmpty()) return QString();
+  return pdacodecs::exportDot(m_def);
+}
+
+QVariantMap PdaViewModel::importCpp(const QString& code) const { return pdacodecs::importCpp(code); }
+
 bool PdaViewModel::saveToFile(const QUrl& fileUrl, const QVariantMap& data) {
-  QFile f(fileUrl.toLocalFile());
-  if(!f.open(QIODevice::WriteOnly)) return false;
-  const QJsonDocument doc(QJsonObject::fromVariantMap(data));
-  f.write(doc.toJson(QJsonDocument::Indented));
+  if(!pdastore::saveJson(fileUrl, data)) {
+    appendLog(QStringLiteral("Save failed: %1").arg(pdastore::localPath(fileUrl)));
+    return false;
+  }
   appendLog(QStringLiteral("Saved %1.").arg(fileUrl.fileName()));
   return true;
 }
 
 QVariantMap PdaViewModel::loadFromFile(const QUrl& fileUrl) {
-  QFile f(fileUrl.toLocalFile());
-  if(!f.open(QIODevice::ReadOnly)) return {};
-  const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+  QString error;
+  const QVariantMap map = pdastore::loadJson(fileUrl, &error);
+  if(!error.isEmpty()) {
+    appendLog(QStringLiteral("Load failed: %1").arg(error));
+    return {};
+  }
   appendLog(QStringLiteral("Loaded %1.").arg(fileUrl.fileName()));
-  return doc.object().toVariantMap();
+  return map;
 }
 
 bool PdaViewModel::saveTextToFile(const QUrl& fileUrl, const QString& text) {
-  QFile f(fileUrl.toLocalFile());
-  if(!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
-  f.write(text.toUtf8());
-  return true;
+  return pdastore::saveText(fileUrl, text);
+}
+
+QString PdaViewModel::readTextFromFile(const QUrl& fileUrl) {
+  bool ok = false;
+  const QString text = pdastore::loadText(fileUrl, &ok);
+  if(!ok) appendLog(QStringLiteral("Read failed: %1").arg(pdastore::localPath(fileUrl)));
+  return text;
+}
+
+void PdaViewModel::copyToClipboard(const QString& text) const {
+  if(QClipboard* cb = QGuiApplication::clipboard()) cb->setText(text);
 }
 
 void PdaViewModel::persistDefinition(const QString& statesCsv, const QString& inputCsv,
                                      const QString& stackCsv, const QString& transitionsText,
                                      const QString& initial, const QString& initialStack,
-                                     const QString& acceptCsv, int acceptMode) {
+                                     const QString& acceptCsv, int acceptMode, bool strict) {
   QSettings s;
   s.beginGroup(QStringLiteral("definition"));
   s.setValue(QStringLiteral("states"), statesCsv);
@@ -266,6 +352,7 @@ void PdaViewModel::persistDefinition(const QString& statesCsv, const QString& in
   s.setValue(QStringLiteral("initialStack"), initialStack);
   s.setValue(QStringLiteral("accept"), acceptCsv);
   s.setValue(QStringLiteral("acceptMode"), acceptMode);
+  s.setValue(QStringLiteral("strict"), strict);
   s.endGroup();
 
   m_savedStates = statesCsv;
@@ -276,6 +363,7 @@ void PdaViewModel::persistDefinition(const QString& statesCsv, const QString& in
   m_savedInitialStack = initialStack;
   m_savedAccept = acceptCsv;
   m_savedAcceptMode = acceptMode;
+  m_savedStrict = strict;
 }
 
 void PdaViewModel::restoreSavedDefinition() {
@@ -289,5 +377,6 @@ void PdaViewModel::restoreSavedDefinition() {
   m_savedInitialStack = s.value(QStringLiteral("initialStack")).toString();
   m_savedAccept = s.value(QStringLiteral("accept")).toString();
   m_savedAcceptMode = s.value(QStringLiteral("acceptMode"), 0).toInt();
+  m_savedStrict = s.value(QStringLiteral("strict"), false).toBool();
   s.endGroup();
 }

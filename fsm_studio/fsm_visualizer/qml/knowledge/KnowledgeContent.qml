@@ -25,7 +25,8 @@ QtObject {
         "ex-nfa-substring-cat": "nfa_substring_cat.json",
         "ex-nfa-file-ext": "nfa_file_ext_png_jpg.json",
         "ex-nfa-second-last": "nfa_second_last_is_a.json",
-        "ex-conv-third-last": "third_last_is_a.json"
+        "ex-conv-third-last": "third_last_is_a.json",
+        "ex-min-ends-a": "redundant_ends_with_a.json"
     })
 
     readonly property var topics: [
@@ -59,20 +60,64 @@ QtObject {
             shows **Invalid build** until you fix the listed issues and build again.
 
             ## Visualize, run and style
-            The **canvas** (2D or 3D) draws the machine and updates live as you edit. Build the
+            The **canvas** (2D or 3D) draws the machine and updates live as you edit — the initial
+            state carries an incoming stub arrow, an accepting state a smaller **inner ring**, and
+            several symbols on the same \`from → to\` edge share **one arrow** labelled \`a, b\`
+            (hover it, or the Steps pane, for the full list). Build the
             input **word** — type it in Build ▸ **Run**, or click symbols in the **Log ▸
             Steps** pane to append them — then use the on-canvas transport (restart · step
             back · play/pause · step forward) to trace it. The run bar shows the **current
             step**, the **active state(s)** and an **accept dot** (green = accepting, red =
             not); the per-step **Run Trace** and the **Activity** log live in the **Log** tab.
+            Above the run bar an **input tape** lays the whole word out as cells with a **read
+            head** (▾) on the symbol about to be consumed: cells to its left are already read,
+            cells to its right are pending, and a trailing **⊣** end-marker lights green/red once
+            the last symbol is read. Click any cell to **scrub** straight to that position.
             The **Style** tab holds the appearance controls (2D/3D, lock, zoom, fit, re-layout,
             grid/actions/legend, colours, sizes, edge and token style). It runs both DFAs and
             NFAs (several states can be lit at once).
 
+            ## Build from a regex, transform, and the Steps tab
+            The Build tab's **Regular expression** field turns a regex into an ε-NFA by
+            **Thompson's construction** (press **→ NFA**). Once a machine is built, two more
+            **teaching transforms** sit next to the DFA/NFA badge: **Convert to DFA** (subset
+            construction, for an NFA) and **Minimize** (for a DFA that isn't already smallest).
+            Each of these opens the **Steps** tab, which narrates the algorithm one step at a
+            time and tints the canvas by equivalence class as you scrub. Convert and Minimize
+            are a **preview** — the machine on the canvas is left alone until you press **Apply
+            result** (or **Dismiss** to keep it). **To regex** goes the other way, writing an
+            equivalent regular expression (by state elimination) into the Regex field.
+            **Distinguish** (for a DFA) narrates the Myhill–Nerode distinguishability table —
+            which states merge and why — without changing the machine.
+
+            The **Analysis** tab reports properties of the whole language — empty / finite /
+            universal, DFA totality and minimality, the shortest accepted and rejected words, and
+            a **language explorer** that samples the words in and not in the language, plus a
+            **pumping lemma** demonstration (see *Language properties* and *The pumping lemma*). The **Test** tab batch-checks a list of words
+            against what you expect (see *Testing a machine with words*). The **Compare** tab
+            checks whether this window's machine accepts the **same language** as another open
+            document's machine (showing a distinguishing word when they differ), and builds
+            **closure and regular operations** — complement, union, intersection, difference,
+            reverse, Kleene star and concatenation — as new machines in their own windows (see
+            *Comparing two machines* and *Closure & regular operations*). The **Practice** tab sets you auto-graded exercises: build a machine
+            for a described language and get an exact pass / fail with a counterexample (see
+            *Practice mode*). The **Transduce** tab turns the machine into a Moore or Mealy
+            **transducer** that emits output as it runs, and converts between the two (see
+            *Transducers: Moore & Mealy*).
+
             ## Documents
-            The title bar holds the document actions: **New**, **Open**, **Save**, **Save
+            The title bar holds the document actions: **New**, **Open**, **Close** (close the
+            current file and return this window to a blank document), **Save**, **Save
             As**, **Clear**, **Export** (C++ as \`std::string\` or a generated \`enum class\`,
-            DOT, PNG, SVG) and **Import** (C++ / DOT).
+            DOT, **JFLAP \`.jff\`**, **TikZ (LaTeX)**, a **PDF handout**, PNG, SVG) and
+            **Import** (C++ / DOT / JFLAP). JFLAP is the de-facto academic tool, so \`.jff\`
+            import/export lets you move machines between FSM Studio and coursework or existing
+            JFLAP material. The **TikZ** export emits a standalone \`tikzpicture\` (the tikz
+            \`automata\` library) that drops straight into a LaTeX paper or problem set — states
+            are placed with absolute coordinates, parallel edges merge into one label, and ε is
+            typeset as \`\\varepsilon\`. The **PDF handout** prints the diagram together with the
+            formal definition (Σ, states, δ, initial/accepting) and a short language-property
+            summary — ready to hand out.
 
             ## FSM Knowledge
             This reference — the theory of finite automata, DFA vs NFA, the NFA→DFA
@@ -156,6 +201,355 @@ QtObject {
             These call for a **pushdown automaton** (see the PDA Studio) or, more generally,
             a Turing machine.`
         },
+        {
+            id: "language-properties", category: "Overview", glyph: "●",
+            title: "Language properties (the Analysis tab)",
+            summary: "Empty, finite, universal — and shortest witness words.",
+            body: `Beyond running individual words, you can ask questions about the **whole
+            language** a machine accepts. FSM Studio answers them on the **Analysis** tab,
+            which appears once a machine is built and reports:
+
+            - **Empty** — is *any* word accepted? The language is empty when no accepting state
+            is reachable from the start.
+            - **Size** — **finite** or **infinite**. A language is infinite exactly when the
+            machine has a *useful* loop: a cycle on some path that runs from the start to an
+            accepting state (this is the pumping lemma in action).
+            - **Accepts everything (Σ\\*)** — is *every* word accepted? (Computed by searching the
+            determinised machine for a rejecting state; very large machines report *unknown*.)
+            - **Total** and **Minimal** (for a DFA) — whether every move is defined, and whether
+            it is already the unique smallest DFA.
+
+            ## Witness words
+            The report also gives two **shortest witnesses**:
+
+            - the shortest word the machine **accepts**, and
+            - the shortest word it **rejects**.
+
+            These are the quickest way to sanity-check a design: if "shortest accepted" isn't
+            what you expected, the machine is wrong. A shortest word is found by a breadth-first
+            search over the machine (ε-moves cost nothing), so **ε** (the empty word) can be the
+            answer.
+
+            ## Language explorer
+            Below the witnesses, the **language explorer** lists a *sample* of the language — the
+            first words **in** L and the first words **not in** L, shortest first (and
+            alphabetically within a length). It is built by walking the tree of all inputs under the
+            subset construction, classifying each word by whether the machine accepts it; dead
+            branches (no live state left) are noted once and not expanded, and the walk is bounded
+            by a maximum length. You set the **reach** — the maximum word **length** to walk to and
+            how many words to list per group — so you can scan just the short words or push out to
+            longer ones. A **+ more…** tag means the list was capped — if the accepted list
+            has no such tag, you are seeing the machine's **entire** (finite) language. **Click any
+            word** to load it into the run transport and watch it trace on the canvas.`
+        },
+        {
+            id: "pumping-lemma", category: "Overview", glyph: "●",
+            title: "The pumping lemma",
+            summary: "Every long accepted word has a loop you can pump.",
+            body: `The **pumping lemma** is the classic tool for reasoning about regular languages.
+            It says: if a language L is regular, there is a **pumping length p** such that **every**
+            word w ∈ L with |w| ≥ p can be split into three parts
+
+            > w = x y z,  with |x y| ≤ p,  |y| ≥ 1,  and  x yⁱ z ∈ L for every i ≥ 0.
+
+            ## Why it is true
+            A DFA for L has some number of states; take **p** to be that count. Running an accepted
+            word of length ≥ p visits more than p states, so by the **pigeonhole principle** some
+            state **repeats**. The piece of the word between the two visits is a **loop** — that is
+            **y**. Going around the loop zero, one, or many times traces other accepted runs, so
+            removing y (i = 0) or repeating it (i = 2, 3, …) always lands on an accepting state too.
+
+            ## Using it to prove a language is *not* regular
+            The lemma is most famous as a way to show a language is **not** regular, by contradiction.
+            Assume it is regular with some p; pick a specific word w ∈ L of length ≥ p; then **no
+            matter how** the adversary splits it as x y z (within the rules), find an i for which
+            x yⁱ z ∉ L. That contradiction means no DFA exists. The textbook example is
+            **{ aⁿbⁿ : n ≥ 0 }**: pumping the y (which must sit inside the a's when |xy| ≤ p) changes
+            the number of a's but not the b's, leaving the language.
+
+            ## In the Studio
+            Every machine here recognises a **regular** language, so the lemma always **holds** — the
+            **Analysis** tab shows it in action. It picks p = the determinised machine's state count,
+            finds a loop on an accepting run, and reads off a decomposition **x·y·z** with **y**
+            highlighted. The pumped words **x yⁱ z** are listed (all accepted), and you can pump to any
+            **i** and load the result into the run transport to watch it trace. For an **empty** or
+            **finite** language there is no word of length ≥ p, so nothing is pumped — the tool says
+            so, which is itself the lemma's escape clause.`
+        },
+        {
+            id: "batch-testing", category: "Overview", glyph: "●",
+            title: "Testing a machine with words",
+            summary: "Check many words at once against what you expect.",
+            body: `Tracing one word at a time with the transport is great for *watching* a run, but
+            when you want to confirm a design accepts and rejects the **right** words, use the
+            **Test** tab (it appears once a machine is built).
+
+            Type **one word per line**, with the symbols separated by spaces. Optionally say
+            what you expect:
+
+            - \`+ a a b\` — this word **should be accepted**.
+            - \`- a b a\` — this word **should be rejected**.
+            - \`b b a\` — no expectation; just report whether it is accepted.
+
+            A blank word (a line with just \`+\` or \`-\`) tests the empty word **ε**. Press
+            **Run**: each line gets a ✓ or ✗, the actual accept/reject result, and the header
+            summarises how many expectations **passed** or **failed**. It is the fastest way to
+            check a machine against a specification — and your list of test words is remembered
+            between sessions.`
+        },
+        {
+            id: "equivalence", category: "Overview", glyph: "●",
+            title: "Comparing two machines (the Compare tab)",
+            summary: "Do two machines accept the same language?",
+            body: `Two machines are **equivalent** when they accept **exactly the same words** —
+            no matter how differently they are drawn, how many states they have, or whether one
+            is a DFA and the other an NFA. FSM Studio can decide this for you on the **Compare**
+            tab (it appears once a machine is built).
+
+            Open your two machines in **two windows** (use **File ▸ New**, or load a second
+            example), and build a machine in each. In the window you want to compare *from*, go
+            to **Compare**, pick the other document from the list, and press **Check
+            equivalence**.
+
+            ## What you get back
+            - **Equivalent** ✓ — the two languages are identical.
+            - **Not equivalent** ✗ — together with a **distinguishing word**: the *shortest*
+            word that one machine accepts and the other rejects, and which side accepts it. That
+            word is a concrete witness you can paste into either machine's transport to see the
+            disagreement for yourself.
+
+            ## How it works
+            The check explores the two machines **in lockstep**, one shared input symbol at a
+            time, over the **union of their alphabets** (so machines on different alphabets still
+            compare sensibly). Each machine is followed through its subset construction, so
+            NFAs and ε-NFAs are handled with no separate determinise step. The first pair of
+            states that disagree on acceptance yields the shortest distinguishing word (a
+            breadth-first search finds it); if none is ever found, the languages are equal. Very
+            large machines can exceed the search cap and report *could not decide*.
+
+            ## Seeing it: the product automaton
+            That lockstep search *is* a machine, and you can build it. **Build product A △ B**
+            (on the Compare tab) constructs the **symmetric-difference product**: a DFA whose
+            states are **pairs** \`a·b\` — "A is in \`a\` and B is in \`b\`" — and which **accepts a
+            word exactly when one machine accepts it and the other rejects it**. So its language is
+            \`L(A) △ L(B)\`, and:
+
+            > **A and B are equivalent ⟺ the product has no reachable accepting state.**
+
+            The product opens in its own window with a **Steps** narration: the construction rule,
+            the reachable pairs (marking the ones where the machines disagree), and the verdict.
+            When the machines differ, the shortest **distinguishing path** from the start pair to a
+            disagreeing pair is highlighted on the canvas — the same distinguishing word the quick
+            check reports, now shown as a route through the product. This is the standard
+            product-construction proof that language equivalence of finite automata is decidable:
+            emptiness of \`A △ B\`.
+
+            ## Containment: is one language inside the other?
+            Sometimes you don't want equality — you want to know whether **every word of A is
+            also a word of B** (written **A ⊆ B**). Under **Language containment**, press
+            **Is (this) ⊆ (selected)?** (or the reverse) to build the **product A ∖ B**: the same
+            lockstep pairs \`a·b\`, but now a pair **accepts when A accepts and B does *not***. So
+            its language is \`L(A) ∖ L(B)\`, and:
+
+            > **A ⊆ B ⟺ the product A ∖ B has no reachable accepting state.**
+
+            Any accepted word is a **counterexample** — a word A accepts that B rejects — and the
+            Steps narration highlights the shortest one's path. Containment is **one-directional**:
+            checking both \`A ⊆ B\` and \`B ⊆ A\` and finding both hold is exactly equivalence
+            (\`A △ B = (A ∖ B) ∪ (B ∖ A)\`). It's the natural question when you've *simplified* or
+            *restricted* a machine and want to confirm you didn't add or lose any words.`
+        },
+        {
+            id: "closure-ops", category: "Overview", glyph: "●",
+            title: "Closure & regular operations (∪ ∩ ¬ ∖ · ✶ ᴿ)",
+            summary: "Build a new language: complement, union, reverse, star, concat.",
+            body: `Regular languages are **closed** under the boolean operations: combine regular
+            languages with union, intersection, complement or difference and the result is still
+            regular — so a finite automaton can always recognise it. FSM Studio builds that
+            automaton for you on the **Compare** tab (it appears once a machine is built). Each
+            result opens in **its own new window**, so the inputs stay as they are.
+
+            ## Complement — ¬A
+            **Complement ¬** turns the current machine into one that accepts exactly the words it
+            used to **reject**: Σ\\* ∖ L(A). The machine is first **determinised and completed**
+            (every missing move goes to a trap state), then every accepting state is made
+            non-accepting and vice-versa — the trap becomes accepting, since a word that used to
+            get stuck is now accepted.
+
+            ## Union, intersection, difference — the product construction
+            Pick a second open document above, then press **Union ∪**, **Intersection ∩** or
+            **Difference ∖**. All three are built by the **product construction**: run both
+            machines **at the same time** on the same input and track the pair of states they
+            are in. A pair \`sA·sB\` is accepting when…
+
+            - **Union** — *either* machine accepts (A **or** B),
+            - **Intersection** — *both* accept (A **and** B),
+            - **Difference** — A accepts **and** B does not (A ∖ B).
+
+            Both inputs are determinised over the **union of their alphabets** first, so machines
+            on different alphabets combine correctly. The result is a DFA whose states are the
+            reachable \`sA·sB\` pairs; run **Minimize** on it if you want the smallest equivalent
+            machine.
+
+            ## Reverse, star, concatenation — the ε-NFA constructions
+            Regular languages are also closed under the **regular operations**, and these are built
+            differently — not by a product but by **adding ε-moves**, so the result is an **ε-NFA**
+            (convert or minimize it afterwards for a DFA).
+
+            - **Reverse ᴿ** — accepts the reverse of every word A accepts. Every edge is **flipped**,
+            A's old start becomes the only accepting state, and a fresh start ε-branches to each of
+            A's old accepting states.
+            - **Star \\\*** — L(A)\\*. A fresh **accepting** start state (so **ε** is accepted) ε-moves
+            into A's start, and every accepting state of A ε-moves back to it, letting accepted words
+            **repeat** any number of times.
+            - **Concatenation ·** — L(A)·L(B) = { uv : u ∈ L(A), v ∈ L(B) }. A's and B's states are
+            kept disjoint, each accepting state of A ε-moves to B's start, and B's accepting states
+            become the result's. Pick the second machine above, then **Concatenate**.
+
+            Together with union and star, concatenation is one of the three operations a **regular
+            expression** is built from — so these constructions are exactly how a regex compiles to
+            an automaton (see *Regex → NFA*).
+
+            ## Why it is useful
+            This is how you **compose specifications**: "ends with \`a\` **and** has even length",
+            "a valid identifier **but not** a reserved word". Build each condition as its own
+            machine, then intersect or subtract. (Equivalence, next door, is really "is the
+            **symmetric difference** empty?" — the same idea.)`
+        },
+        {
+            id: "practice", category: "Overview", glyph: "●",
+            title: "Practice mode (auto-graded exercises)",
+            summary: "Build a machine for a target language; get graded instantly.",
+            body: `The **Practice** tab turns the Studio into a trainer. Each exercise describes a
+            **target language** in words (e.g. "accepts every word with an even number of
+            \`a\`s"); your job is to **build a machine** that recognises exactly that language.
+
+            ## The loop
+            1. Pick an exercise and read the task. Press **Start fresh** to set its alphabet Σ and
+            clear the canvas, then design your machine on the **Build** tab (a DFA or an NFA —
+            either is fine).
+            2. Back on **Practice**, press **Check my machine**.
+            3. You get an instant verdict:
+            - **Correct ✓** — your machine accepts *exactly* the target language.
+            - **Not yet ✗** — with the **shortest word you get wrong**, and *which way*: either
+            your machine **accepts too much** (it takes a word the target rejects) or it is
+            **missing words** (the target takes a word yours rejects).
+
+            ## How grading works
+            Each exercise ships a **reference** for its language (written as a regular
+            expression). Checking compiles that reference to a machine and asks whether it is
+            **language-equivalent** to yours — the very same check as the **Compare** tab. So the
+            grade is *exact*: not a sample of test words but a proof-level yes/no, and the
+            counterexample is a genuine shortest distinguishing word.
+
+            ## Hints and solutions
+            Each exercise has **hints** you can reveal one at a time, and a **reference
+            solution** (a regular expression) you can show when you're stuck — paste it into the
+            **Regex** field and press **→ NFA** to see one machine that solves it, then compare
+            it with your own.
+
+            ## Tracking progress
+            Solved exercises are remembered across sessions and marked **✓**. The **Progress** panel
+            shows how many you've solved **per tier** (easy / medium / hard) and overall, plus your
+            current **streak** of consecutive correct checks, your **best** streak, and total
+            **attempts**. A missed check resets the current streak; **Reset** clears everything to
+            start over.`
+        },
+        {
+            id: "transducers", category: "Overview", glyph: "●",
+            title: "Transducers: Moore & Mealy",
+            summary: "Machines that emit output as they read input.",
+            body: `So far every machine has been an **acceptor** — it answers *yes* or *no*. A
+            **transducer** instead **emits output** as it runs, turning an input word into an
+            output word. There are two classic kinds, and FSM Studio runs both on the **Transduce**
+            tab (it uses the machine on the canvas for the state/transition structure; you supply
+            the outputs).
+
+            ## Moore — output per state
+            A **Moore** machine attaches an output symbol to each **state**; it emits that symbol
+            whenever it is in the state. Reading a word of length n produces **n + 1** output
+            symbols: the start state's output, then one for each state entered. The output depends
+            only on *where you are*, not on *how you got there*.
+
+            ## Mealy — output per transition
+            A **Mealy** machine attaches an output to each **transition**; it emits that symbol as
+            it takes the step. Reading a word of length n produces **n** output symbols. The
+            output depends on *the current state and the input symbol* together, so a Mealy
+            machine can often say the same thing with fewer states.
+
+            ## Converting between them
+            The two are equally expressive, and the tab converts either way:
+            - **Moore → Mealy** keeps the same states: a transition is labelled with the output of
+            the state it leads into. (The start state's lone output is dropped.)
+            - **Mealy → Moore** may **split** states: a state is duplicated once per distinct
+            output on edges entering it, and that output becomes the copy's state output. The new
+            machine opens in its own window.
+
+            Lined up, the outputs agree: the Moore output is exactly **λ** (from the start state)
+            followed by the Mealy output.
+
+            ## Minimizing a transducer
+            Just like a DFA, a transducer has a **unique smallest** form: merge any states that
+            emit the same output for every possible continuation. It is the same partition
+            refinement that minimizes a DFA, with one change — the **initial split groups states
+            by their output** (a Moore state's output symbol; a Mealy state's output on every
+            symbol) instead of by acceptance. States then stay together only while, for every
+            input symbol, they move into the same group. Unreachable states are dropped first.
+
+            The result emits exactly the same output on every input as the original, with no two
+            states left mergeable. **Minimize** on the Transduce tab performs the merge and opens
+            the smaller machine in its own window; the Steps tab narrates each refinement round and
+            tints the canvas by equivalence class.
+
+            ## Are two transducers equal?
+            Two transducers are **equivalent** when they emit the **same output on every input word**
+            (and get stuck on exactly the same inputs). Because both are deterministic, you can decide
+            this by walking the **product** of the two machines from their start states: at each pair
+            of states, check that they agree on the output for each symbol (Mealy) or on the output of
+            the states they move to (Moore), then follow both moves together. If every reachable pair
+            agrees, they are equal; the first disagreement gives a **shortest input word** on which
+            the outputs differ.
+
+            A move defined in one machine but not the other counts as a difference — one keeps
+            emitting while the other is stuck. On the Transduce tab, **Check output equivalence**
+            compares this transducer against another open document's (read as the same kind) and, when
+            they differ, shows that shortest input together with the output each machine emits on it.
+            The **Steps** tab narrates the product walk — each pair, the input, what each machine
+            emits, and whether they agree. A transducer is always equal to its own **conversion** and
+            its **minimization** — a quick way to see the check in action.
+
+            ## Composing transducers (cascade)
+            Transducers **compose**: run one on the input, then feed the symbols it emits straight
+            into another. If the first maps **A → B** and the second maps **B → C**, the cascade is a
+            single machine mapping **A → C** — written **second ∘ first** (apply *first* first). The
+            composed machine is built by a product over state pairs **(f, s)**: from (f, s) on input
+            *a*, the first machine emits *b* and moves to *f′*, then the second consumes *b* (emitting
+            *c*, moving to *s′*), giving the composed step **(f, s) —a/c→ (f′, s′)**. A λ (empty)
+            output feeds the second machine nothing, so it stays put; if the second has no move for
+            what the first emits, the cascade is stuck there.
+
+            On the Transduce tab, **Compose (cascade)** pairs this transducer with the selected
+            document — **this ▸ other** runs this one first, **other ▸ this** the other — and opens
+            the resulting Mealy machine in a new window. (Both sides are read as Mealy; a Moore
+            machine is converted first.) Cascading a map with its inverse, for instance, yields the
+            identity. The **Steps** tab lists every transition of the composed machine as it is built.
+
+            ## In the Studio
+            On **Transduce**, pick Moore or Mealy, press **Fill from machine** to list every
+            state (or transition), type an output after each \`:\`, then **Run** a word to see the
+            emitted string and a step-by-step trace. Tick **Show on canvas** to label the diagram
+            with the outputs (a state reads \`q / out\` for Moore; an edge reads \`symbol / out\`
+            for Mealy). The outputs, the chosen kind and the overlay toggle are **saved with the
+            document**, so they come back when you reopen it. **Convert** switches Moore↔Mealy,
+            **Minimize** merges output-equivalent states, **Check output equivalence** compares two
+            transducers, and **Compose** cascades them (each opening its result in a new window).
+
+            With **Show on canvas** on, the run transport also grows an **⇒ emission** readout:
+            as you play, step or scrub the word, it shows the output produced for the prefix
+            consumed **so far** — the Moore string starts with the start state's symbol and grows
+            one symbol per state entered; the Mealy string grows one symbol per transition taken.
+            Scrub back and forth to watch the output assemble in lock-step with the run.`
+        },
 
         // ============================== DFA & NFA ==============================
         {
@@ -214,7 +608,9 @@ QtObject {
             | Execution | direct, O(n) | simulate subsets, or convert first |
 
             **Design NFAs, run DFAs.** A common pipeline is: regular expression ⟶ NFA
-            (Thompson's construction) ⟶ DFA (subset construction) ⟶ minimized DFA.`
+            (Thompson's construction) ⟶ DFA (subset construction) ⟶ minimized DFA. FSM Studio
+            can perform every arrow — see *Regex → NFA*, *the subset construction*, and *DFA
+            minimization* — each narrated step by step in the **Steps** tab.`
         },
         {
             id: "run-nfa", category: "DFA & NFA", glyph: "●",
@@ -255,8 +651,11 @@ QtObject {
 
             ## Convert to DFA
             When the machine is nondeterministic, a **Convert to DFA** button appears under
-            Build. It runs the **subset construction** and loads the equivalent DFA back into
-            the form, with subset states named \`{q0|q1}\`. The badge then flips to **DFA**.
+            Build. It runs the **subset construction** and opens the **Steps** tab, where you
+            can step through the construction (each subset and its moves) while the NFA stays on
+            the canvas. Press **Apply result** to load the equivalent DFA back into the form,
+            with subset states named \`{q0|q1}\`; the badge then flips to **DFA**. A DFA can then
+            be shrunk to its smallest form with **Minimize** (see *DFA minimization*).
 
             ## Export
             Export mirrors the machine: a nondeterministic definition emits
@@ -279,6 +678,35 @@ QtObject {
 
         // ============================== Conversions ==============================
         {
+            id: "thompson", category: "Conversions", glyph: "●",
+            title: "Regex → NFA: Thompson's construction",
+            summary: "Build an ε-NFA from a regular expression, piece by piece.",
+            body: `**Thompson's construction** turns any regular expression into an **ε-NFA**
+            that accepts the same language. It is *syntax-directed*: each part of the regex
+            becomes a small NFA with exactly **one start** and **one accept** state, and the
+            parts are wired together with **ε-moves** following the operators.
+
+            ## The building blocks
+            - **Symbol \`a\`** — \`start —a→ accept\`.
+            - **ε** — \`start —ε→ accept\` (matches the empty string).
+            - **Concatenation \`RS\`** — an ε-move links R's accept to S's start.
+            - **Union \`R|S\`** — a new start ε-branches into both; both ε-join a new accept.
+            - **Star \`R*\`** — ε-moves let you **skip** R entirely and **loop** back for more.
+            - **\`R+\`** (one or more) and **\`R?\`** (optional) are small variations of the same
+            idea.
+
+            The result is almost always nondeterministic (lots of ε-moves), but that is fine —
+            run it directly, or send it through the **subset construction** to get a DFA and
+            then **Minimize** it.
+
+            ## In the Studio
+            The Build tab has a **Regular expression** field: type a regex over
+            single-character symbols — operators \`| * + ? ( )\` and \`ε\` — and press **→ NFA**.
+            The studio builds the ε-NFA into the form and opens the **Steps** tab, where you can
+            step through the construction and watch each sub-expression light up on the canvas.
+            Try \`(a|b)*abb\`, \`a*b*\`, or \`a(b|c)*\`.`
+        },
+        {
             id: "subset", category: "Conversions", glyph: "●",
             title: "NFA → DFA: the subset construction",
             summary: "A DFA state is a set of NFA states.",
@@ -298,10 +726,114 @@ QtObject {
             3. A DFA state is **accepting** iff it contains **any** NFA accepting state.
             4. Repeat for every reachable subset until no new subsets appear.
 
+            In the Studio, **Convert to DFA** records this construction in the **Steps** tab —
+            step through it to see each subset and its moves before pressing **Apply result**.
+
             ## State blow-up
             An NFA with *n* states can yield a DFA with up to **2ⁿ** states, though most
             practical conversions stay small. A follow-up **minimization** pass then merges
             equivalent states into the unique smallest DFA.`
+        },
+        {
+            id: "minimize", category: "Conversions", glyph: "●",
+            title: "DFA minimization",
+            summary: "Merge indistinguishable states into the unique smallest DFA.",
+            body: `Every regular language has a **unique smallest DFA** — one with as few states
+            as possible — and any DFA for that language can be reduced to it. Two states are
+            **equivalent** when no input word, read from one versus the other, ever disagrees
+            on acceptance; equivalent states can be merged without changing the language.
+
+            ## Partition refinement
+            FSM Studio minimizes by **Moore partition refinement**:
+
+            1. **Drop unreachable states** — states no input can reach cannot affect the
+            language.
+            2. **Start** with two groups: the **accepting** states F and the rest. (Two states
+            that disagree on acceptance can never be equivalent.)
+            3. **Refine**: split any group whose members, on some symbol, move into *different*
+            groups. Repeat until no group splits.
+            4. Each remaining group becomes **one state** of the minimal DFA.
+
+            This is the constructive side of the **Myhill–Nerode theorem**, which guarantees the
+            result is unique up to renaming.
+
+            ## In the Studio
+            When a built machine is a DFA that isn't already minimal, a **Minimize** button
+            appears next to the **DFA** badge (a DFA that is already smallest shows a quiet
+            *minimal* chip instead). Press it to open the **Steps** tab and watch the refinement
+            round by round: each step narrates the split and lights up the current equivalence
+            classes on the canvas. The machine on the canvas is left untouched — press **Apply
+            result** to load the minimized DFA into the form, or **Dismiss** to keep exploring.
+
+            A **partial** DFA (one with missing moves) stays partial: the dead *trap* state used
+            internally to complete it is removed again from the result.
+
+            To *see which states merge and why* before (or instead of) minimizing, use the
+            **Distinguish** button — the distinguishability table (see *Distinguishability
+            (Myhill–Nerode)*).`
+        },
+        {
+            id: "nerode", category: "Conversions", glyph: "●",
+            title: "Distinguishability (Myhill–Nerode)",
+            summary: "The table-filling algorithm behind minimization.",
+            body: `Minimization merges **indistinguishable** states — but which pairs are those,
+            and *why*? The **table-filling** algorithm answers that directly, and it is the
+            mechanism behind the **Myhill–Nerode theorem**. Two states are **distinguishable**
+            if some input word, read from one versus the other, disagrees on acceptance.
+
+            ## Filling the table
+            Make a table of every **pair** of states and mark the distinguishable ones:
+
+            1. **Base case** — mark a pair when exactly one of the two is **accepting** (the
+            empty word already separates them).
+            2. **Rounds** — mark a still-open pair \`{p, q}\` when, for some symbol \`x\`, the pair
+            \`{δ(p, x), δ(q, x)}\` is **already marked**: if \`x\` leads to a distinguishable pair,
+            then \`p\` and \`q\` are distinguishable too.
+            3. **Repeat** until a full pass marks nothing new.
+
+            Every pair left **unmarked** is indistinguishable — no input ever tells those two
+            states apart — so those states form one **equivalence class**. Those classes are
+            exactly the states the minimal DFA has.
+
+            ## In the Studio
+            For a built **DFA**, press **Distinguish** (next to the DFA badge) to open the
+            **Steps** tab. Scrub the steps to watch the table fill: ✗ marks a distinguishable
+            pair, · a still-open one, and the canvas tints by the equivalence classes as they
+            **refine** round by round. Unlike **Minimize**, this changes nothing — it is the
+            explanation; Minimize is the merge. A **partial** DFA is completed with a trap state
+            internally (kept out of the reported classes), and for machines with many states the
+            table is omitted while the classes are still computed.`
+        },
+        {
+            id: "state-elim", category: "Conversions", glyph: "●",
+            title: "FSM → regex: state elimination",
+            summary: "Rip out states one at a time to read off a regular expression.",
+            body: `The reverse of Thompson's construction: **every** finite automaton has an
+            equivalent **regular expression**, found by **state elimination**.
+
+            ## The method
+            First put the machine in **GNFA** form — add a new single **start** (an ε-move into
+            the old initial) and a new single **accept** (ε-moves from every old accepting
+            state), and label each edge with a *regular expression* instead of a symbol.
+
+            Then **rip out** the original states one at a time. When state *q* is removed, every
+            path that went *i → q → j* must be preserved by updating the direct edge:
+
+            ~~~
+            R(i, j)  ⟵  R(i, j)  |  R(i, q) · R(q, q)* · R(q, j)
+            ~~~
+
+            (the \`R(q, q)*\` accounts for a self-loop on *q*). When only the new start and accept
+            remain, the single edge between them **is** the regular expression.
+
+            Different elimination orders give different-looking — but equivalent — expressions.
+
+            ## In the Studio
+            Press **To regex** (next to the badge) on any built machine. The result is written
+            into the **Regular expression** field, where you can copy it or press **→ NFA** to
+            round-trip it back. The **Steps** tab narrates each elimination and highlights the
+            state being removed on the canvas. This completes the loop with *Regex → NFA*, the
+            *subset construction*, and *minimization*.`
         },
 
         // ============================== Applications ==============================
@@ -698,6 +1230,178 @@ QtObject {
                 transitions: "q0, a, q0\nq0, b, q0\nq0, a, q1\nq1, a, q2\nq1, b, q2\nq2, a, q3\nq2, b, q3",
                 initial: "q0",
                 accept: "q3"
+            }
+        },
+        {
+            id: "ex-min-ends-a", category: "Examples · Conversion", glyph: "▸",
+            title: "Minimize: redundant “ends with a”",
+            summary: "Σ = {a,b}; a 3-state DFA that collapses to 2.",
+            body: `A DFA for "**ends with \`a\`**" written with **one accepting state too many**:
+            \`A1\` and \`A2\` behave identically — both accept, both go to an accepting state on
+            \`a\` and back to \`s0\` on \`b\` — so they are **equivalent** and can be merged.
+
+            ~~~
+            δ(s0, a) = A1     δ(s0, b) = s0
+            δ(A1, a) = A2     δ(A1, b) = s0     (A1 accepting)
+            δ(A2, a) = A1     δ(A2, b) = s0     (A2 accepting)
+            ~~~
+
+            Press **Open in Studio**, then **Minimize**: the **Steps** tab shows \`A1\` and \`A2\`
+            sharing a colour and merging into a single state, leaving the minimal **2-state**
+            DFA. Press **Apply result** to load it.`,
+            def: {
+                symbols: "a, b",
+                states: "s0, A1, A2",
+                transitions: "s0, a, A1\ns0, b, s0\nA1, a, A2\nA1, b, s0\nA2, a, A1\nA2, b, s0",
+                initial: "s0",
+                accept: "A1, A2",
+                word: "a b a"
+            }
+        },
+        {
+            id: "ex-moore-mod3", category: "Examples · Transducer", glyph: "▸",
+            title: "Moore: running value mod 3",
+            summary: "Σ = {0,1}; emit the binary prefix’s remainder mod 3.",
+            body: `A **Moore** transducer over {0, 1}: reading a binary number **most-significant
+            bit first**, it emits — at each state — the value-so-far **modulo 3**. The three
+            states are the residues 0, 1, 2; reading bit \`d\` moves residue \`r\` to \`(2r + d) mod 3\`.
+            Because the output is attached to the **state**, a word of length n produces **n + 1**
+            symbols (the start residue 0, then one after each bit).
+
+            ~~~
+            δ(r0,0)=r0  δ(r0,1)=r1      output(r0)=0
+            δ(r1,0)=r2  δ(r1,1)=r0      output(r1)=1
+            δ(r2,0)=r1  δ(r2,1)=r2      output(r2)=2
+            ~~~
+
+            Press **Open in Studio**, go to the **Transduce** tab (Moore is preselected) and play
+            \`1 1 0\` — binary 110 = 6, and the emitted remainders end at **0** (6 mod 3 = 0). The
+            residue is shown on each state on the canvas.`,
+            def: {
+                symbols: "0, 1",
+                states: "r0, r1, r2",
+                transitions: "r0, 0, r0\nr0, 1, r1\nr1, 0, r2\nr1, 1, r0\nr2, 0, r1\nr2, 1, r2",
+                initial: "r0",
+                accept: "r0",
+                word: "1 1 0",
+                transducer: { kind: "moore", overlay: true,
+                              moore: "r0 : 0\nr1 : 1\nr2 : 2" }
+            }
+        },
+        {
+            id: "ex-mealy-increment", category: "Examples · Transducer", glyph: "▸",
+            title: "Mealy: binary incrementer (+1)",
+            summary: "Σ = {0,1}; read LSB-first, output the number plus one.",
+            body: `A **Mealy** transducer that **adds 1** to a binary number read **least-significant
+            bit first**. It carries the \`+1\` as long as it sees \`1\`s, flipping them to \`0\`; the
+            first \`0\` becomes \`1\` and the carry is spent. Two states: **C** (carry still to add,
+            the start) and **N** (no carry). The output is on the **transition**, so a word of
+            length n emits exactly n symbols.
+
+            ~~~
+            C,0 → 1 (go N)    C,1 → 0 (stay C)     ← carrying
+            N,0 → 0 (stay N)  N,1 → 1 (stay N)     ← done, copy through
+            ~~~
+
+            Press **Open in Studio**, open the **Transduce** tab (Mealy) and play \`1 1 0\`
+            (binary 011 LSB-first = 3). The output \`0 0 1\` read LSB-first is 100 = **4** = 3 + 1.
+            Each transition shows its output on the canvas.`,
+            def: {
+                symbols: "0, 1",
+                states: "C, N",
+                transitions: "C, 0, N\nC, 1, C\nN, 0, N\nN, 1, N",
+                initial: "C",
+                accept: "C, N",
+                word: "1 1 0",
+                transducer: { kind: "mealy", overlay: true,
+                              mealy: "C, 0 : 1\nC, 1 : 0\nN, 0 : 0\nN, 1 : 1" }
+            }
+        },
+        {
+            id: "ex-mealy-edge", category: "Examples · Transducer", glyph: "▸",
+            title: "Mealy: edge detector",
+            summary: "Σ = {0,1}; output 1 whenever a bit differs from the last.",
+            body: `A **Mealy** transducer that emits **1 on a change** and **0 when the bit repeats**
+            — a one-bit edge detector. The state remembers the **last bit seen** (the start state
+            assumes a leading 0), and each transition’s output is whether the new bit differs.
+
+            ~~~
+            S0,0 → 0 (stay S0)   S0,1 → 1 (go S1)
+            S1,0 → 1 (go S0)     S1,1 → 0 (stay S1)
+            ~~~
+
+            Press **Open in Studio**, open the **Transduce** tab and play \`0 0 1 1 0\`: the output
+            \`0 0 1 0 1\` marks the two transitions (0→1 and 1→0). This is the kind of thing a Mealy
+            machine does naturally that a Moore machine needs extra states for.`,
+            def: {
+                symbols: "0, 1",
+                states: "S0, S1",
+                transitions: "S0, 0, S0\nS0, 1, S1\nS1, 0, S0\nS1, 1, S1",
+                initial: "S0",
+                accept: "S0, S1",
+                word: "0 0 1 1 0",
+                transducer: { kind: "mealy", overlay: true,
+                              mealy: "S0, 0 : 0\nS0, 1 : 1\nS1, 0 : 1\nS1, 1 : 0" }
+            }
+        },
+        {
+            id: "ex-mealy-invert", category: "Examples · Transducer", glyph: "▸",
+            title: "Mealy: bit inverter (compose · equivalence)",
+            summary: "Σ = {0,1}; flip every bit — its own inverse.",
+            body: `A one-state **Mealy** transducer that **flips every bit**: \`0\` out \`1\`, \`1\` out
+            \`0\`. It maps {0,1} → {0,1}, and it is its **own inverse** — inverting twice gives back
+            the original — which makes it the simplest way to see **composition** and **equivalence**
+            in action.
+
+            ~~~
+            A,0 → 1 (stay A)    A,1 → 0 (stay A)
+            ~~~
+
+            Press **Open in Studio** and play \`0 1 1 0\` → \`1 0 0 1\`. Then:
+            - **Compose:** open this example in a **second** window too (File ▸ New, Open in Studio
+            again), and on the Transduce tab press **this ▸ other**. The cascade is the **identity**
+            — \`0 1 1 0\` maps to \`0 1 1 0\`.
+            - **Equivalence:** with a second inverter open, **Check output equivalence** reports
+            **equivalent**; convert this one to Moore and it is still equivalent to the Mealy copy.`,
+            def: {
+                symbols: "0, 1",
+                states: "A",
+                transitions: "A, 0, A\nA, 1, A",
+                initial: "A",
+                accept: "A",
+                word: "0 1 1 0",
+                transducer: { kind: "mealy", overlay: true,
+                              mealy: "A, 0 : 1\nA, 1 : 0" }
+            }
+        },
+        {
+            id: "ex-mealy-redundant", category: "Examples · Transducer", glyph: "▸",
+            title: "Mealy: redundant states (minimize)",
+            summary: "Σ = {0,1}; two states behave identically and merge.",
+            body: `A **Mealy** transducer with **one state too many**: after the first symbol it always
+            emits \`q\`, but that behaviour is split across **two** states \`B\` and \`C\` that act
+            identically — both emit \`q\` on either input and move the same way — so they are
+            **equivalent** and can be merged. The start state \`A\` emits \`p\` on the first symbol.
+
+            ~~~
+            A,0 → p (go B)   A,1 → p (go C)
+            B,0 → q (go B)   B,1 → q (go C)      ┐ B and C
+            C,0 → q (go B)   C,1 → q (go C)      ┘ behave alike
+            ~~~
+
+            Press **Open in Studio**, play \`0 1 0\` → \`p q q\`, then **Minimize**: the **Steps** tab
+            shows \`B\` and \`C\` sharing a colour and merging, leaving a **2-state** machine. Open the
+            minimized machine and **Check output equivalence** against this one — they are **equal**,
+            which is exactly what minimization guarantees.`,
+            def: {
+                symbols: "0, 1",
+                states: "A, B, C",
+                transitions: "A, 0, B\nA, 1, C\nB, 0, B\nB, 1, C\nC, 0, B\nC, 1, C",
+                initial: "A",
+                accept: "A, B, C",
+                word: "0 1 0",
+                transducer: { kind: "mealy", overlay: true,
+                              mealy: "A, 0 : p\nA, 1 : p\nB, 0 : q\nB, 1 : q\nC, 0 : q\nC, 1 : q" }
             }
         }
     ]

@@ -9,7 +9,7 @@ import "../../js/SvgExport.js" as SvgExport
 // Draws the automaton (DFA or NFA) as a 2D node graph: states are circles,
 // transitions are directed (slightly curved) arrows labelled with their symbol,
 // self-loops are small loops above the node. The initial state gets an incoming
-// marker, accepting states a double ring, the active state(s) are highlighted,
+// marker, accepting states an inner concentric ring, the active state(s) are highlighted,
 // and the transitions that fired most recently are drawn in amber (the trace).
 //
 // Node positions live in `nodeModel`. States are arranged by the selected layout
@@ -35,6 +35,63 @@ Item {
     // dependents (shownTrans, edgeTotal, sceneBounds, labelLayout, …) avoids that.
     property var transList: []
     function refreshTransList() { transList = ctl ? ctl.transitionList() : []; }
+
+    // Transitions grouped by ordered (from → to) pair, so several symbols between
+    // the same two states render as ONE arrow carrying a joined "a, b" label — the
+    // standard automata convention — instead of arrows drawn on top of each other.
+    // `rep` is the edgeKey of the first member in transList order: the
+    // representative that actually draws (and whose bend/anchor/colour overrides
+    // the merged edge uses). `trans`/`keys` list every member. Keyed on the live
+    // transitions, so per-symbol override persistence (edgeKey) is untouched.
+    readonly property var edgeGroups: {
+        var g = ({}), tl = transList;
+        for (var i = 0; i < tl.length; i++) {
+            var t = tl[i], pk = t.from + "\u001f" + t.to, k = edgeKey(t);
+            if (g[pk] === undefined) g[pk] = { rep: k, repT: t, keys: [], trans: [] };
+            g[pk].keys.push(k);
+            g[pk].trans.push(t);
+        }
+        return g;
+    }
+    function groupOf(t) { return edgeGroups[t.from + "\u001f" + t.to]; }
+    // Does this transition draw its group's single arrow/label? (the representative)
+    function isPrimaryEdge(t) { var grp = groupOf(t); return !grp || grp.rep === edgeKey(t); }
+    // The representative transition of t's group — whose geometry the one merged
+    // arrow follows. t itself when the pair has a single transition.
+    function repTransOf(t) { var grp = groupOf(t); return grp ? grp.repT : t; }
+    // The merged on-canvas label: each member's display label (alias/symbol, plus
+    // any Mealy output), de-duplicated and joined by ", ".
+    function groupLabel(t) {
+        var grp = groupOf(t);
+        if (!grp) return edgeLabel(t);
+        var seen = ({}), parts = [];
+        for (var i = 0; i < grp.trans.length; i++) {
+            var lab = edgeLabel(grp.trans[i]);
+            if (seen[lab]) continue;
+            seen[lab] = true; parts.push(lab);
+        }
+        return parts.join(", ");
+    }
+    // The raw symbol list for a group (for the hover banner), de-duplicated.
+    function groupSymbols(t) {
+        var grp = groupOf(t);
+        if (!grp) return t.symbol;
+        var seen = ({}), parts = [];
+        for (var i = 0; i < grp.trans.length; i++) {
+            var s = grp.trans[i].symbol;
+            if (seen[s]) continue;
+            seen[s] = true; parts.push(s);
+        }
+        return parts.join(", ");
+    }
+    // Hot when ANY symbol of the group fired this step — the merged arrow and its
+    // label highlight as a unit.
+    function groupHot(t) {
+        var grp = groupOf(t);
+        if (!grp) return isHot(t);
+        for (var i = 0; i < grp.keys.length; i++) if (firedKeys[grp.keys[i]]) return true;
+        return false;
+    }
     // Per-state entry/exit action text, snapshotted into plain maps (same reason as
     // transList: reading a QVariantMap Q_PROPERTY from every node delegate storms
     // the getter). Refreshed on definitionChanged. { stateName: "action text" }.
@@ -60,6 +117,11 @@ Item {
         }
         posCache = m;
     }
+    // Equivalence-class tint overlay driven by the Steps (derivation) panel:
+    // state name -> colour. When a name is present, its node is filled with that
+    // colour (unless it is the active run state). Empty object => normal role
+    // colours. Replaced wholesale on each derivation step so the binding updates.
+    property var classColors: ({})
     property string edgeStyle: "curved"   // "curved" | "straight"
     property string layout2d: "grid"      // "custom" | "grid" | "circular" | "force"
     property var customLayout2d: ({})     // saved arrangement: name -> {x, y} (recalled by "Custom")
@@ -497,12 +559,35 @@ Item {
     property var symbolAbbrev: ({})   // full symbol      -> alias (non-empty)
     property var edgeAbbrev: ({})     // edgeKey (from\u001fsymbol\u001fto) -> alias
 
+    // Transducer output overlay (opt-in; driven from the view-model). When
+    // `transducerOverlay` is "moore" the state label shows "name / out"; when
+    // "mealy" the edge label shows "symbol / out". Empty => no overlay.
+    property string transducerOverlay: ""     // "" | "moore" | "mealy"
+    property var transducerStateOut: ({})     // state name -> output
+    property var transducerEdgeOut: ({})      // "from\u001fsymbol" -> output
+
     // Display text: the alias if defined and non-empty, else the full identity.
-    function stateLabel(name) { var a = stateAbbrev[name]; return (a && a.length) ? a : name; }
+    // With the Moore overlay on, a state also shows its output as "name / out".
+    function stateLabel(name) {
+        var a = stateAbbrev[name]; var base = (a && a.length) ? a : name;
+        if (transducerOverlay === "moore") {
+            var o = transducerStateOut[name];
+            if (o && o.length) return base + " / " + o;
+        }
+        return base;
+    }
     function symbolLabel(sym)  { var a = symbolAbbrev[sym]; return (a && a.length) ? a : sym; }
     // A transition's on-canvas label: its own per-edge alias wins, else the
-    // symbol's alias, else the raw symbol (most specific first).
-    function edgeLabel(t) { var a = edgeAbbrev[edgeKey(t)]; return (a && a.length) ? a : symbolLabel(t.symbol); }
+    // symbol's alias, else the raw symbol (most specific first). With the Mealy
+    // overlay on, it also shows the transition's output as "symbol / out".
+    function edgeLabel(t) {
+        var a = edgeAbbrev[edgeKey(t)]; var base = (a && a.length) ? a : symbolLabel(t.symbol);
+        if (transducerOverlay === "mealy") {
+            var o = transducerEdgeOut[t.from + "\u001f" + t.symbol];
+            if (o && o.length) return base + " / " + o;
+        }
+        return base;
+    }
 
     // Legend rows [{ abbrev, full }], sorted by alias. Read rev for reactivity.
     function _abbrevList(map) {
@@ -1128,10 +1213,12 @@ Item {
         if (!ctl) return res;
         var trans = gv.transList, items = [];
         for (var k = 0; k < trans.length; k++) {
-            var t = trans[k], p = posOf(t.from), q = posOf(t.to);
+            var t = trans[k];
+            if (!isPrimaryEdge(t)) continue;   // one de-overlapped label per merged edge
+            var p = posOf(t.from), q = posOf(t.to);
             if (p.x < -900 || q.x < -900) continue;
             var key = edgeKey(t), lp = labelPos(t);
-            var w = Math.min(("" + edgeLabel(t)).length, 9) * 7 + 12;   // approx chip width (displayed label, capped)
+            var w = Math.min(("" + groupLabel(t)).length, 22) * 7 + 14;   // approx chip width (joined label, capped ~160px like the pill)
             items.push({ key: key, x: lp.x, y: lp.y, w: w, h: 18,
                            fixed: edgeBend[key] !== undefined || edgeSelf[key] !== undefined });
         }
@@ -1227,6 +1314,7 @@ Item {
         for (var k = 0; k < trans.length; k++) {
             var t = trans[k];
             if (t.from !== hotEdge.from || t.symbol !== hotEdge.symbol || t.to !== hotEdge.to) continue;
+            t = repTransOf(t);   // merged edges draw one arrow — follow its (representative) geometry
             if (t.from === t.to) {
                 var p = posOf(t.from), sp = selfParams(t), sg = selfGeom(p, sp.a, sp.r, nodeRadius(t.from));
                 var ut = tokenT, uu = 1 - ut;
@@ -1278,7 +1366,10 @@ Item {
 
         // Drag empty space to pan; tap empty space to deselect the current edge.
         // Pointer handlers so node/label/handle MouseAreas keep priority on their areas.
-        TapHandler { onTapped: { gv.selectedKey = ""; gv.selectedState = "" } }
+        // Tapping empty space also pulls keyboard focus off any Build/Run-word text
+        // box (onto the view), so the single-key transport shortcuts (Space / arrows
+        // / Home) fire instead of typing into the field.
+        TapHandler { onTapped: { gv.selectedKey = ""; gv.selectedState = ""; gv.forceActiveFocus() } }
         DragHandler {
             target: null
             // Never steal the grab from a MouseArea that already has it (node, label

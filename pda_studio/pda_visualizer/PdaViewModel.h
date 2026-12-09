@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -34,6 +35,11 @@ class PdaViewModel : public QObject {
   Q_PROPERTY(QVariantList transitions READ transitions NOTIFY definitionChanged)
   Q_PROPERTY(QString error READ error NOTIFY definitionChanged)
   Q_PROPERTY(QStringList warnings READ warnings NOTIFY definitionChanged)
+  // 0-based line numbers (within the transitions field text) carrying a diagnostic
+  // from the last build, split by severity. Feed to the LineHighlighter on the
+  // transitions TextArea so offending lines are underlined (error = red, warn = amber).
+  Q_PROPERTY(QVariantList transitionErrorLines READ transitionErrorLines NOTIFY definitionChanged)
+  Q_PROPERTY(QVariantList transitionWarningLines READ transitionWarningLines NOTIFY definitionChanged)
 
   // --- live run state ---
   Q_PROPERTY(bool built READ built NOTIFY runChanged)
@@ -46,6 +52,10 @@ class PdaViewModel : public QObject {
   Q_PROPERTY(QVariantList availableMoves READ availableMoves NOTIFY runChanged)
   Q_PROPERTY(bool running READ running NOTIFY runChanged)
   Q_PROPERTY(int stepInterval READ stepInterval WRITE setStepInterval NOTIFY stepIntervalChanged)
+  // Word-playback transport over the recorded move path (see PdaMachine): runCursor
+  // = moves applied from the start (0..runLen); runLen = recorded path length.
+  Q_PROPERTY(int runCursor READ runCursor NOTIFY runChanged)
+  Q_PROPERTY(int runLen READ runLen NOTIFY runChanged)
   Q_PROPERTY(QStringList path READ path NOTIFY runChanged)
   Q_PROPERTY(QString lastFrom READ lastFrom NOTIFY runChanged)
   Q_PROPERTY(QString lastInput READ lastInput NOTIFY runChanged)
@@ -55,6 +65,10 @@ class PdaViewModel : public QObject {
   // move (move label, from→to, resulting stack + remaining input), and a terminal
   // accepted/halted line.
   Q_PROPERTY(QStringList trace READ trace NOTIFY traceChanged)
+  // Structured per-step run trace (one map per applied move up to runCursor, each
+  // { from, input, pop, push, to, label, stack, remaining }). Consumed by the Log
+  // panel. Derived from the machine's recorded path.
+  Q_PROPERTY(QVariantList runTrace READ runTrace NOTIFY traceChanged)
 
   // Last-built definition, restored from QSettings so the form reloads on launch.
   Q_PROPERTY(QString savedStates READ savedStates CONSTANT)
@@ -65,6 +79,7 @@ class PdaViewModel : public QObject {
   Q_PROPERTY(QString savedInitialStack READ savedInitialStack CONSTANT)
   Q_PROPERTY(QString savedAccept READ savedAccept CONSTANT)
   Q_PROPERTY(int savedAcceptMode READ savedAcceptMode CONSTANT)
+  Q_PROPERTY(bool savedStrict READ savedStrict CONSTANT)
 
  public:
   explicit PdaViewModel(QObject* parent = nullptr);
@@ -81,6 +96,12 @@ class PdaViewModel : public QObject {
   Q_INVOKABLE QVariantList transitionList() const { return m_transitions; }
   QString error() const { return m_error; }
   QStringList warnings() const { return m_warnings; }
+  QVariantList transitionErrorLines() const { return m_txErrorLines; }
+  QVariantList transitionWarningLines() const { return m_txWarningLines; }
+  // The diagnostic message(s) on a given 0-based line of the Transitions field from
+  // the last build, joined by newlines (empty when the line is clean). Used by the
+  // editor's hover tooltip.
+  Q_INVOKABLE QString transitionMessageAt(int line) const;
 
   bool built() const { return m_machine.built(); }
   QString current() const { return m_machine.current(); }
@@ -92,6 +113,9 @@ class PdaViewModel : public QObject {
   bool running() const;
   int stepInterval() const { return m_stepInterval; }
   void setStepInterval(int ms);
+  int runCursor() const { return m_machine.pos(); }
+  int runLen() const { return m_machine.frontier(); }
+  QVariantList runTrace() const { return m_runTrace; }
   QStringList path() const { return m_machine.path(); }
   QString lastFrom() const { return m_machine.lastFrom(); }
   QString lastInput() const { return m_machine.lastInput(); }
@@ -107,12 +131,14 @@ class PdaViewModel : public QObject {
   QString savedInitialStack() const { return m_savedInitialStack; }
   QString savedAccept() const { return m_savedAccept; }
   int savedAcceptMode() const { return m_savedAcceptMode; }
+  bool savedStrict() const { return m_savedStrict; }
 
-  // Parse the form fields and (re)build the machine.
+  // Parse the form fields and (re)build the machine. strict promotes per-line
+  // warnings to blocking errors (permissive by default).
   Q_INVOKABLE void build(const QString& statesCsv, const QString& inputCsv,
                          const QString& stackCsv, const QString& transitionsText,
                          const QString& initial, const QString& initialStack,
-                         const QString& acceptCsv, int acceptMode);
+                         const QString& acceptCsv, int acceptMode, bool strict = false);
   // Load an input word onto the tape (split on whitespace, else per character) and
   // reset to the start configuration.
   Q_INVOKABLE void loadWord(const QString& word);
@@ -121,6 +147,14 @@ class PdaViewModel : public QObject {
   Q_INVOKABLE void reset();                // back to the start ID (keep the word)
   Q_INVOKABLE void stopRun();              // halt an animation
   Q_INVOKABLE void clearAll();
+
+  // --- word-playback transport (mirrors fsm_studio's run bar) ---
+  Q_INVOKABLE void seek(int pos);     // silently replay the recorded path to `pos` moves
+  Q_INVOKABLE void stepForward();     // advance one move (replay, or greedily extend)
+  Q_INVOKABLE void stepBack();        // back up one move
+  Q_INVOKABLE void restart();         // rewind to the start, keeping the recorded path
+  Q_INVOKABLE void play();            // auto-advance from the cursor
+  Q_INVOKABLE void pause();           // stop auto-advancing
   // True if some computation accepts the word (pure query over the built machine).
   Q_INVOKABLE bool queryAccepts(const QString& word) const;
 
@@ -128,9 +162,20 @@ class PdaViewModel : public QObject {
   Q_INVOKABLE bool saveToFile(const QUrl& fileUrl, const QVariantMap& data);
   Q_INVOKABLE QVariantMap loadFromFile(const QUrl& fileUrl);
 
-  // Emit the built machine as pda::npda<…> builder code.
-  Q_INVOKABLE QString exportCpp() const;
+  // Emit the built machine as pda::npda<…> builder code. With asEnum = true the
+  // export generates strongly-typed `enum class State/Input/Stack` + name() tables.
+  Q_INVOKABLE QString exportCpp(bool asEnum = false) const;
+  // Emit the machine as a Graphviz DOT digraph.
+  Q_INVOKABLE QString exportDot() const;
   Q_INVOKABLE bool saveTextToFile(const QUrl& fileUrl, const QString& text);
+  // Read a text file (for importing C++); empty string on failure.
+  Q_INVOKABLE QString readTextFromFile(const QUrl& fileUrl);
+  // Parse pda::npda builder code into a form field-map { states, input, stack,
+  // transitions, initial, initialStack, accept, acceptMode }. Empty map if nothing
+  // recognisable was found.
+  Q_INVOKABLE QVariantMap importCpp(const QString& code) const;
+  // Put text on the system clipboard without disturbing on-screen selection/scroll.
+  Q_INVOKABLE void copyToClipboard(const QString& text) const;
   Q_INVOKABLE void logMessage(const QString& line) { appendLog(line); }
 
  signals:
@@ -143,29 +188,34 @@ class PdaViewModel : public QObject {
 
  private:
   void appendLog(const QString& line);
-  void startTrace();       // reset the trace to the start-configuration line
-  bool applyMove(int index);  // step + record a trace line + emit signals
+  void refreshTrace();     // rebuild m_trace + m_runTrace from the machine's recorded path
+  bool applyMove(int index);  // step + refresh the trace + emit signals
   void autoStep();  // one tick of an animated run
   QStringList tokenizeWord(const QString& word) const;
   void persistDefinition(const QString& statesCsv, const QString& inputCsv,
                          const QString& stackCsv, const QString& transitionsText,
                          const QString& initial, const QString& initialStack,
-                         const QString& acceptCsv, int acceptMode);
+                         const QString& acceptCsv, int acceptMode, bool strict);
   void restoreSavedDefinition();
 
   pdadef::PdaDefinition m_def;
   QVariantList m_transitions;  // snapshot of m_def.transitionsVariant()
   QString m_error;
   QStringList m_warnings;
+  // Per-line diagnostics from the last parse (see the Q_PROPERTYs).
+  QVariantList m_txErrorLines, m_txWarningLines;
+  QHash<int, QStringList> m_txMessages;  // 0-based line -> message(s), for hover tips
 
   PdaMachine m_machine;
 
   QString m_savedStates, m_savedInput, m_savedStack, m_savedTransitions, m_savedInitial,
       m_savedInitialStack, m_savedAccept;
   int m_savedAcceptMode = 0;
+  bool m_savedStrict = false;
 
   QTimer* m_timer = nullptr;
   int m_stepInterval = 700;
   QString m_log;
   QStringList m_trace;
+  QVariantList m_runTrace;  // structured per-step trace up to runCursor
 };

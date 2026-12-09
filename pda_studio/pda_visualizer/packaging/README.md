@@ -1,4 +1,4 @@
-# PDA visualizer — Windows installer
+# PDA Studio — Windows installer
 
 This folder packages the app into a single Windows installer
 (`pda_studio-<version>-setup.exe`) using **Inno Setup**. It is a
@@ -119,14 +119,14 @@ Installed to:
 %LOCALAPPDATA%\Programs\pda_studio\
 ```
 
-You get a **PDA Visualizer** Start-menu entry (and a desktop shortcut if chosen).
+You get a **PDA Studio** Start-menu entry (and a desktop shortcut if chosen).
 
 ### Uninstall
 
 Either:
 
-- **Settings → Apps → Installed apps → "PDA visualizer" → Uninstall**, or
-- Start menu → **PDA Visualizer → Uninstall PDA Visualizer**.
+- **Settings → Apps → Installed apps → "PDA Studio" → Uninstall**, or
+- Start menu → **PDA Studio → Uninstall PDA Studio**.
 
 It removes cleanly (per-user; no leftover admin/registry state).
 

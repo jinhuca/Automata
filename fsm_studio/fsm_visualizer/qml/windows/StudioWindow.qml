@@ -121,7 +121,7 @@ ApplicationWindow {
         documentName: swin.documentName
         documentModified: swin.documentModified
         documentIsExample: swin.documentIsExample
-        version: "v" + Qt.application.version
+        version: Qt.application.version
         page: swin.pageId
         themeName: swin.themeName
         themeNames: swin.themeNames

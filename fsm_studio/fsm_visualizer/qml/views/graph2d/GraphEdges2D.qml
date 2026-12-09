@@ -27,7 +27,7 @@ Item {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             readonly property bool selfLoop: modelData.from === modelData.to
-            readonly property bool hot: edges.gv.isHot(modelData)
+            readonly property bool hot: edges.gv.groupHot(modelData)
             readonly property color col: hot ? edges.gv.currentColor : edges.gv.edgeColorEff
             // Cubic control points in content coords (a quad edge is lifted to
             // an equivalent cubic). Recomputes on move / style / curvature.
@@ -53,7 +53,9 @@ Item {
                 var a = 11, w = 6, bx = c.ex - dx * a, by = c.ey - dy * a, nx = -dy, ny = dx;
                 return { tx: c.ex, ty: c.ey, lx: bx + nx * w, ly: by + ny * w, rx: bx - nx * w, ry: by - ny * w };
             }
-            visible: c !== null
+            // Only the group representative draws; parallel symbols between the same
+            // pair of states share this one arrow (their symbols merge into the label).
+            visible: c !== null && edges.gv.isPrimaryEdge(modelData)
             readonly property real coreW: (es.hot ? 2.6 : 1.5) * edges.gv.edgeWidthScale
 
             // Neon glow halo: a wider, translucent copy of the stroke behind the

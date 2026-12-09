@@ -30,11 +30,14 @@ void PdaMachine::build(const pdadef::PdaDefinition& def) {
       m_npda.on(s(t.from), s(t.input), s(t.pop), s(t.to), push);
   }
   m_npda.subscribe([this](const Rule& r) {
-    if(m_log)
+    if(m_log && !m_replaying)
       m_log(QStringLiteral("%1 : %2").arg(q(r.from), ruleLabel(r)) +
             QStringLiteral(" → ") + q(r.to));
   });
   m_built = true;
+  m_input.clear();
+  m_moveLog.clear();
+  m_pos = 0;
   m_npda.reset();
   m_path = QStringList{current()};
   m_lastFrom.clear();
@@ -45,9 +48,11 @@ void PdaMachine::build(const pdadef::PdaDefinition& def) {
 
 void PdaMachine::setInput(const QStringList& word) {
   if(!m_built) return;
-  std::vector<std::string> in;
-  for(const QString& w : word) in.push_back(s(w));
-  m_npda.reset(in);
+  m_input.clear();
+  for(const QString& w : word) m_input.push_back(s(w));
+  m_moveLog.clear();
+  m_pos = 0;
+  m_npda.reset(m_input);
   m_path = QStringList{current()};
   m_lastFrom.clear();
   m_lastInput.clear();
@@ -55,27 +60,92 @@ void PdaMachine::setInput(const QStringList& word) {
   refresh();
 }
 
-bool PdaMachine::stepIndex(int index) {
-  if(!m_built || index < 0 || index >= static_cast<int>(m_lastAvailable.size())) return false;
-  const Rule r = m_lastAvailable[static_cast<std::size_t>(index)];
+bool PdaMachine::applyRule(const Rule& r) {
   const QString from = current();
   if(!m_npda.step(r)) return false;
   m_lastFrom = from;
   m_lastInput = r.is_epsilon() ? QString() : q(*r.input);
   m_lastTo = current();
   m_path << m_lastTo;
+  ++m_pos;
+  refresh();
+  return true;
+}
+
+bool PdaMachine::stepIndex(int index) {
+  if(!m_built || index < 0 || index >= static_cast<int>(m_lastAvailable.size())) return false;
+  const Rule r = m_lastAvailable[static_cast<std::size_t>(index)];
+  // Branching: a new move chosen while behind the recorded frontier discards the
+  // old future.
+  if(m_pos < static_cast<int>(m_moveLog.size()))
+    m_moveLog.resize(static_cast<std::size_t>(m_pos));
+  if(!applyRule(r)) return false;
+  m_moveLog.push_back(r);
+  return true;
+}
+
+bool PdaMachine::seek(int target) {
+  if(!m_built) return false;
+  target = qBound(0, target, static_cast<int>(m_moveLog.size()));
+  m_replaying = true;
+  m_npda.reset(m_input);
+  m_pos = 0;
+  m_path = QStringList{current()};
+  m_lastFrom.clear();
+  m_lastInput.clear();
+  m_lastTo.clear();
+  for(int i = 0; i < target; ++i) applyRule(m_moveLog[static_cast<std::size_t>(i)]);
+  m_replaying = false;
   refresh();
   return true;
 }
 
 void PdaMachine::reset() {
   if(!m_built) return;
-  m_npda.reset();
+  m_moveLog.clear();
+  m_pos = 0;
+  m_npda.reset(m_input);
   m_path = QStringList{current()};
   m_lastFrom.clear();
   m_lastInput.clear();
   m_lastTo.clear();
   refresh();
+}
+
+QVariantList PdaMachine::recordedSteps() {
+  QVariantList out;
+  if(!m_built) return out;
+  const int saved = m_pos;
+  const int total = static_cast<int>(m_moveLog.size());
+
+  seek(0);
+  QVariantMap start;
+  start[QStringLiteral("kind")] = QStringLiteral("start");
+  start[QStringLiteral("state")] = current();
+  start[QStringLiteral("stack")] = m_stack.join(QLatin1Char(' '));
+  start[QStringLiteral("remaining")] = m_remaining.join(QString());
+  out << start;
+
+  for(int i = 0; i < total; ++i) {
+    const Rule r = m_moveLog[static_cast<std::size_t>(i)];
+    QVariantMap m;
+    m[QStringLiteral("kind")] = QStringLiteral("step");
+    m[QStringLiteral("from")] = current();
+    m[QStringLiteral("input")] = r.is_epsilon() ? QString() : q(*r.input);
+    m[QStringLiteral("pop")] = q(r.top);
+    QStringList push;
+    for(const auto& c : r.push) push << q(c);
+    m[QStringLiteral("push")] = push.join(QStringLiteral(" "));
+    m[QStringLiteral("label")] = ruleLabel(r);
+    seek(i + 1);
+    m[QStringLiteral("to")] = current();
+    m[QStringLiteral("stack")] = m_stack.join(QLatin1Char(' '));
+    m[QStringLiteral("remaining")] = m_remaining.join(QString());
+    out << m;
+  }
+
+  seek(saved);
+  return out;
 }
 
 void PdaMachine::clear() {
@@ -91,6 +161,9 @@ void PdaMachine::clear() {
   m_lastFrom.clear();
   m_lastInput.clear();
   m_lastTo.clear();
+  m_input.clear();
+  m_moveLog.clear();
+  m_pos = 0;
 }
 
 bool PdaMachine::accepts(const QStringList& word) const {

@@ -6,6 +6,10 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextStream>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
+
+#include <cmath>
 
 namespace fsmcodecs {
 namespace {
@@ -29,6 +33,36 @@ QString commentSafe(const QString &s)
     QString v = s;
     v.replace(QStringLiteral("*/"), QStringLiteral("* /"));
     return v;
+}
+
+// Escape the LaTeX special characters so an arbitrary state/symbol label is safe
+// in TikZ node/edge text. The ten specials get backslash forms; backslash, caret
+// and tilde need \textbackslash/\textasciicircum/\textasciitilde (a bare \^ / \~
+// would be accents). ε is handled by the caller (rendered as $\varepsilon$).
+QString texEsc(const QString &s)
+{
+    QString out;
+    out.reserve(s.size() + 8);
+    for (const QChar c : s) {
+        switch (c.unicode()) {
+        case '#': case '$': case '%': case '&': case '_': case '{': case '}':
+            out += QLatin1Char('\\');
+            out += c;
+            break;
+        case '\\': out += QStringLiteral("\\textbackslash{}"); break;
+        case '^':  out += QStringLiteral("\\textasciicircum{}"); break;
+        case '~':  out += QStringLiteral("\\textasciitilde{}"); break;
+        default:   out += c; break;
+        }
+    }
+    return out;
+}
+
+// Render one transition symbol for a TikZ edge label: ε as $\varepsilon$, anything
+// else LaTeX-escaped.
+QString texSym(const QString &sym)
+{
+    return fsmdef::isEpsilon(sym) ? QStringLiteral("$\\varepsilon$") : texEsc(sym);
 }
 
 // Quote an identifier/label as a DOT double-quoted string.
@@ -379,6 +413,133 @@ QString exportDot(const fsmdef::FsmDefinition &def)
     return out;
 }
 
+QString exportTikz(const fsmdef::FsmDefinition &def)
+{
+    QString out;
+    QTextStream ts(&out);
+
+    ts << "% FSM Studio — TikZ/LaTeX export. Add to your document preamble:\n";
+    ts << "%   \\usepackage{tikz}\n";
+    ts << "%   \\usetikzlibrary{automata, positioning, arrows.meta}\n";
+    ts << "\\begin{tikzpicture}[>={Stealth[round]}, shorten >=1pt, auto, thick,\n";
+    ts << "                    every state/.style={minimum size=0.9cm}]\n";
+
+    // Stable node name per state (s0, s1, …) — the display label stays the real
+    // state name, escaped — and a circular layout in absolute TikZ coordinates so
+    // the picture is self-contained (no positioning pass needed to compile).
+    QHash<QString, QString> node;
+    const int n = def.states.size();
+    const double radius = n > 1 ? qMax(1.8, 0.45 * n) : 0.0;
+    for (int i = 0; i < n; ++i) {
+        const QString &s = def.states.at(i);
+        const QString id = QStringLiteral("s") + QString::number(i);
+        node.insert(s, id);
+        const double ang = 2.0 * M_PI * i / qMax(1, n) - M_PI / 2.0;
+        const double x = radius * std::cos(ang);
+        const double y = -radius * std::sin(ang);  // TikZ y grows upward; flip for a
+                                                    // clockwise layout matching JFLAP/DOT
+        QStringList opts{QStringLiteral("state")};
+        if (s == def.initial)
+            opts << QStringLiteral("initial");
+        if (def.accept.contains(s))
+            opts << QStringLiteral("accepting");
+        ts << "  \\node[" << opts.join(QStringLiteral(", ")) << "] (" << id << ") at ("
+           << QString::number(x, 'f', 2) << ", " << QString::number(y, 'f', 2)
+           << ") {" << texEsc(s) << "};\n";
+    }
+
+    // Merge parallel transitions by (from, to), preserving first-seen group order
+    // and symbol order (de-duplicated), matching the canvas's single joined label.
+    QList<QPair<QString, QString>> order;          // group keys in first-seen order
+    QHash<QString, QStringList> syms;              // "from\x1fto" -> joined symbols
+    auto gkey = [](const QString &f, const QString &t) { return f + QChar(0x1f) + t; };
+    QSet<QString> pairSet;                          // present (from,to) pairs, for bends
+    for (const fsmdef::Transition &t : def.tr) {
+        const QString f = QString::fromStdString(t.from);
+        const QString to = QString::fromStdString(t.to);
+        const QString k = gkey(f, to);
+        if (!syms.contains(k)) {
+            order.append({f, to});
+            pairSet.insert(k);
+        }
+        const QString label = texSym(QString::fromStdString(t.sym));
+        if (!syms[k].contains(label))
+            syms[k] << label;
+    }
+
+    if (!order.isEmpty()) {
+        ts << "  \\path[->]\n";
+        for (int i = 0; i < order.size(); ++i) {
+            const QString &f = order.at(i).first;
+            const QString &to = order.at(i).second;
+            const QString label = syms.value(gkey(f, to)).join(QStringLiteral(", "));
+            QString edgeOpt;
+            if (f == to)
+                edgeOpt = QStringLiteral(" [loop above]");
+            else if (pairSet.contains(gkey(to, f)))
+                edgeOpt = QStringLiteral(" [bend left]");  // reciprocal pair → bend apart
+            ts << "    (" << node.value(f) << ") edge" << edgeOpt
+               << " node {" << label << "} (" << node.value(to) << ")"
+               << (i + 1 == order.size() ? QStringLiteral(";") : QString()) << "\n";
+        }
+    }
+
+    ts << "\\end{tikzpicture}\n";
+    return out;
+}
+
+QString exportJflap(const fsmdef::FsmDefinition &def)
+{
+    QString out;
+    QXmlStreamWriter w(&out);
+    w.setAutoFormatting(true);
+    w.writeStartDocument();
+    w.writeStartElement(QStringLiteral("structure"));
+    w.writeTextElement(QStringLiteral("type"), QStringLiteral("fa"));
+    w.writeStartElement(QStringLiteral("automaton"));
+
+    // State id = index in def.states; a simple circular layout so JFLAP shows a
+    // sensible diagram (FSM Studio does its own layout on import).
+    QHash<QString, int> id;
+    const int n = def.states.size();
+    const double cx = 300.0, cy = 300.0, radius = n > 1 ? 200.0 : 0.0;
+    for (int i = 0; i < n; ++i) {
+        const QString &s = def.states.at(i);
+        id.insert(s, i);
+        const double ang = 2.0 * M_PI * i / qMax(1, n) - M_PI / 2.0;
+        w.writeStartElement(QStringLiteral("state"));
+        w.writeAttribute(QStringLiteral("id"), QString::number(i));
+        w.writeAttribute(QStringLiteral("name"), s);
+        w.writeTextElement(QStringLiteral("x"), QString::number(cx + radius * std::cos(ang), 'f', 1));
+        w.writeTextElement(QStringLiteral("y"), QString::number(cy + radius * std::sin(ang), 'f', 1));
+        if (s == def.initial)
+            w.writeEmptyElement(QStringLiteral("initial"));
+        if (def.accept.contains(s))
+            w.writeEmptyElement(QStringLiteral("final"));
+        w.writeEndElement();  // state
+    }
+
+    for (const fsmdef::Transition &t : def.tr) {
+        const QString from = QString::fromStdString(t.from);
+        const QString to = QString::fromStdString(t.to);
+        const QString sym = QString::fromStdString(t.sym);
+        w.writeStartElement(QStringLiteral("transition"));
+        w.writeTextElement(QStringLiteral("from"), QString::number(id.value(from, 0)));
+        w.writeTextElement(QStringLiteral("to"), QString::number(id.value(to, 0)));
+        // JFLAP writes an ε-move (λ) as an empty <read/>.
+        if (fsmdef::isEpsilon(sym))
+            w.writeEmptyElement(QStringLiteral("read"));
+        else
+            w.writeTextElement(QStringLiteral("read"), sym);
+        w.writeEndElement();  // transition
+    }
+
+    w.writeEndElement();  // automaton
+    w.writeEndElement();  // structure
+    w.writeEndDocument();
+    return out;
+}
+
 // Parse the std::string export form: on("from","sym","to") / on_eps / start /
 // accept with string-literal arguments. Empty map if nothing recognisable.
 static QVariantMap importCppString(const QString &code)
@@ -608,6 +769,106 @@ QVariantMap importDot(const QString &code)
                 trLines << QStringLiteral("%1, %2, %3").arg(from, label, to);
             }
         }
+    }
+
+    QVariantMap out;
+    if (trLines.isEmpty() && initial.isEmpty() && accept.isEmpty() && states.isEmpty())
+        return out;
+    out[QStringLiteral("symbols")] = symbols.join(QStringLiteral(", "));
+    out[QStringLiteral("states")] = states.join(QStringLiteral(", "));
+    out[QStringLiteral("transitions")] = trLines.join(QLatin1Char('\n'));
+    out[QStringLiteral("initial")] = initial;
+    out[QStringLiteral("accept")] = accept.join(QStringLiteral(", "));
+    return out;
+}
+
+QVariantMap importJflap(const QString &xml)
+{
+    auto addUnique = [](QStringList &list, const QString &v) {
+        if (!v.isEmpty() && !list.contains(v))
+            list << v;
+    };
+
+    // State records keyed by id, in document order; plus raw transitions as id
+    // triples resolved to names after every state is known (a transition may refer
+    // to a state declared later in the file).
+    struct St { QString name; bool initial = false; bool accept = false; };
+    QHash<QString, St> byId;
+    QStringList idOrder;
+    struct Tr { QString from, to, read; bool hasRead = false; };
+    QList<Tr> rawTr;
+
+    QXmlStreamReader r(xml);
+    while (!r.atEnd()) {
+        const QXmlStreamReader::TokenType tok = r.readNext();
+        if (tok != QXmlStreamReader::StartElement)
+            continue;
+        const QStringView name = r.name();
+        if (name == QLatin1String("state")) {
+            const QString sid = r.attributes().value(QLatin1String("id")).toString();
+            St st;
+            st.name = r.attributes().value(QLatin1String("name")).toString();
+            // Scan the state's children for <initial/> / <final/> (and a <name>
+            // element, which some JFLAP files use instead of the attribute).
+            while (!(r.isEndElement() && r.name() == QLatin1String("state")) && !r.atEnd()) {
+                r.readNext();
+                if (!r.isStartElement())
+                    continue;
+                const QStringView c = r.name();
+                if (c == QLatin1String("initial"))
+                    st.initial = true;
+                else if (c == QLatin1String("final"))
+                    st.accept = true;
+                else if (c == QLatin1String("name") && st.name.isEmpty())
+                    st.name = r.readElementText();
+            }
+            if (sid.isEmpty())
+                continue;
+            if (st.name.isEmpty())
+                st.name = QStringLiteral("q%1").arg(sid);
+            if (!byId.contains(sid))
+                idOrder << sid;
+            byId.insert(sid, st);
+        } else if (name == QLatin1String("transition")) {
+            Tr t;
+            while (!(r.isEndElement() && r.name() == QLatin1String("transition")) && !r.atEnd()) {
+                r.readNext();
+                if (!r.isStartElement())
+                    continue;
+                const QStringView c = r.name();
+                if (c == QLatin1String("from"))
+                    t.from = r.readElementText();
+                else if (c == QLatin1String("to"))
+                    t.to = r.readElementText();
+                else if (c == QLatin1String("read")) {
+                    t.hasRead = true;
+                    t.read = r.readElementText();  // empty => ε
+                }
+            }
+            rawTr << t;
+        }
+    }
+
+    QStringList states, symbols, accept, trLines;
+    QString initial;
+    for (const QString &sid : idOrder) {
+        const St &st = byId.value(sid);
+        addUnique(states, st.name);
+        if (st.initial && initial.isEmpty())
+            initial = st.name;
+        if (st.accept)
+            addUnique(accept, st.name);
+    }
+    for (const Tr &t : rawTr) {
+        if (!byId.contains(t.from) || !byId.contains(t.to))
+            continue;
+        const QString from = byId.value(t.from).name, to = byId.value(t.to).name;
+        QString label = t.read;
+        if (label.isEmpty())
+            label = fsmdef::kEpsilon;  // empty / absent read is an ε-move
+        else
+            addUnique(symbols, label);
+        trLines << QStringLiteral("%1, %2, %3").arg(from, label, to);
     }
 
     QVariantMap out;

@@ -62,9 +62,10 @@ Rectangle {
     signal saveRequested()
     signal saveAsRequested()
     signal loadRequested()
+    signal closeFileRequested()           // close the current file and empty this window
     signal clearRequested()
-    signal exportRequested(string fmt)   // "cpp" | "dot" | "png" | "svg"
-    signal importRequested(string fmt)   // "cpp" | "dot"
+    signal exportRequested(string fmt)   // "cpp" | "dot" | "jflap" | "tikz" | "handout" | "png" | "svg"
+    signal importRequested(string fmt)   // "cpp" | "dot" | "jflap"
 
     // Drag anywhere on the bar to move; double-click to maximise/restore.
     MouseArea {
@@ -107,7 +108,7 @@ Rectangle {
         contentItem: Text {
             text: parent.text
             color: parent.hovered ? parent.hoverTextColor : _defs.winBtnText
-            font.pixelSize: 13
+            font.pixelSize: 20
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle { color: parent.hovered ? parent.hoverColor : "transparent" }
@@ -187,7 +188,12 @@ Rectangle {
                     ActionBtn {
                         text: "Open"
                         onClicked: bar.loadRequested()
-                        ToolTip.visible: hovered; ToolTip.text: "Open a document in a new window…  (Ctrl+O)"
+                        ToolTip.visible: hovered; ToolTip.text: "Open a document — into this window when it's blank, otherwise a new one…  (Ctrl+O)"
+                    }
+                    ActionBtn {
+                        text: "Close"
+                        onClicked: bar.closeFileRequested()
+                        ToolTip.visible: hovered; ToolTip.text: "Close the current file and empty this window (back to a blank document)"
                     }
                     ActionBtn {
                         text: "Save"
@@ -221,6 +227,9 @@ Rectangle {
                             // matching the class the C++ exporter actually emits.
                             MenuItem { text: "C++  (fsm::" + (bar.exportIsDeterministic ? "dfa" : "nfa") + ")…"; onTriggered: bar.exportRequested("cpp") }
                             MenuItem { text: "DOT  (Graphviz)…"; onTriggered: bar.exportRequested("dot") }
+                            MenuItem { text: "JFLAP  (.jff)…";   onTriggered: bar.exportRequested("jflap") }
+                            MenuItem { text: "TikZ  (LaTeX)…";   onTriggered: bar.exportRequested("tikz") }
+                            MenuItem { text: "Handout  (PDF)…";  onTriggered: bar.exportRequested("handout") }
                             MenuItem { text: "PNG image…";       onTriggered: bar.exportRequested("png") }
                             MenuItem { text: "SVG image…";       onTriggered: bar.exportRequested("svg") }
                         }
@@ -235,6 +244,7 @@ Rectangle {
                             y: importBtn.height
                             MenuItem { text: "C++  (fsm::dfa)…"; onTriggered: bar.importRequested("cpp") }
                             MenuItem { text: "DOT  (Graphviz)…"; onTriggered: bar.importRequested("dot") }
+                            MenuItem { text: "JFLAP  (.jff)…";   onTriggered: bar.importRequested("jflap") }
                         }
                     }
                 }
