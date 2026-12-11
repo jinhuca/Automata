@@ -9,6 +9,7 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
+#include "CoreBridge.h"
 #include "FsmDefinition.h"
 #include "FsmMachine.h"
 
@@ -148,19 +149,19 @@ class FsmViewModel : public QObject {
   explicit FsmViewModel(QObject* parent = nullptr);
   ~FsmViewModel();
 
-  QStringList states() const { return m_def.states; }
-  QStringList symbols() const { return m_def.symbols; }
-  QStringList acceptStates() const { return m_def.accept; }
-  QString initialState() const { return m_def.initial; }
-  QVariantList transitions() const { return m_def.transitions; }
-  QVariantMap entryActions() const { return m_def.entryActions; }
-  QVariantMap exitActions() const { return m_def.exitActions; }
+  QStringList states() const { return fsmbridge::toQ(m_def.states); }
+  QStringList symbols() const { return fsmbridge::toQ(m_def.symbols); }
+  QStringList acceptStates() const { return fsmbridge::toQ(m_def.accept); }
+  QString initialState() const { return fsmbridge::toQ(m_def.initial); }
+  QVariantList transitions() const { return fsmbridge::transitionsVar(m_def); }
+  QVariantMap entryActions() const { return fsmbridge::actionsVar(m_def.entry); }
+  QVariantMap exitActions() const { return fsmbridge::actionsVar(m_def.exit); }
   // Same data as the `transitions` property, but as a method: QML reads a
   // QVariantList *property* by re-invoking the getter on every access by every
   // binding that touches it (rebuilding the whole list each time), which storms
   // into a multi-second freeze on a large machine. The view snapshots this once
   // per definitionChanged into a plain property instead. See GraphView transList.
-  Q_INVOKABLE QVariantList transitionList() const { return m_def.transitions; }
+  Q_INVOKABLE QVariantList transitionList() const { return fsmbridge::transitionsVar(m_def); }
   QString error() const { return m_error; }
   QStringList warnings() const { return m_warnings; }
   bool deterministic() const { return m_def.deterministic; }
@@ -188,10 +189,10 @@ class FsmViewModel : public QObject {
   Q_INVOKABLE QString transitionMessageAt(int line) const;
   Q_INVOKABLE QString actionMessageAt(int line) const;
   bool built() const { return m_machine.built(); }
-  QStringList activeStates() const { return m_machine.activeStates(); }
+  QStringList activeStates() const { return fsmbridge::toQ(m_machine.activeStates()); }
   bool live() const { return m_machine.live(); }
   bool accepted() const { return m_machine.accepted(); }
-  QStringList available() const { return m_machine.available(); }
+  QStringList available() const { return fsmbridge::toQ(m_machine.available()); }
   bool running() const;
   int runCursor() const { return m_cursor; }
   int runLen() const { return static_cast<int>(m_word.size()); }
@@ -201,7 +202,7 @@ class FsmViewModel : public QObject {
   void setStepInterval(int ms);
   QVariantList pathSets() const;
   QVariantList runTrace() const;
-  QVariantList firedEdges() const { return m_machine.firedEdges(); }
+  QVariantList firedEdges() const { return fsmbridge::edgesVar(m_machine.firedEdges()); }
   QString log() const { return m_log; }
   QString savedSymbols() const { return m_savedSymbols; }
   QString savedStates() const { return m_savedStates; }

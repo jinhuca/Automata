@@ -11,6 +11,12 @@
         "stepInterval": 550,
         "word": "CatheterConnected Prepare ChargeComplete Pace Confirm Deliver AblateComplete CooldownStart Standby\n CatheterDisconnected CatheterConnected Prepare CatheterConnected CatheterConnected CatheterConnected"
     },
+    "transducer": {
+        "kind": "moore",
+        "mealy": "",
+        "moore": "",
+        "overlay": false
+    },
     "ui": {
         "locked": false,
         "use3D": false
@@ -232,13 +238,13 @@
         "arrowScale": 0.3,
         "camOrigin": [
             13.70447826385498,
-            -19.55555534362793,
-            -5.11575984954834
+            -14.222222328186035,
+            -2.4490933418273926
         ],
         "camPos": [
             0,
-            83.07037353515625,
-            205.60638427734375
+            69.51803588867188,
+            172.06317138671875
         ],
         "camRot": [
             -22,
@@ -270,7 +276,7 @@
         "edgeStyle": "curved",
         "edgeTail": {
         },
-        "enclosureAlpha": 0.03239829448000014,
+        "enclosureAlpha": 0.26459016393442625,
         "labelAlong": 0.20037453183520595,
         "layout3d": "sphere",
         "nodeColor": "",
@@ -286,7 +292,7 @@
             ]
         },
         "showAxes": false,
-        "showEdgeLabels": false,
+        "showEdgeLabels": true,
         "showGrid": true,
         "showNodeLabels": false,
         "stateColors": {
@@ -301,9 +307,9 @@
         "tokenStyle": "chevron"
     },
     "window": {
-        "height": 1045,
-        "width": 1933,
-        "x": -1015,
-        "y": -2167
+        "height": 1032,
+        "width": 1920,
+        "x": -1008,
+        "y": -2160
     }
 }

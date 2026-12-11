@@ -33,6 +33,7 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <ScanSourceForModuleDependencies>true</ScanSourceForModuleDependencies>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
@@ -46,6 +47,25 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="fsm.ixx" />
+    <ClCompile Include="..\core\text\fsmtext.ixx" />
+    <ClCompile Include="..\core\fsmdefinition.ixx" />
+    <ClCompile Include="..\core\derivation.ixx" />
+    <ClCompile Include="..\core\fsmmachine.ixx" />
+    <ClCompile Include="..\core\fsmconvert.ixx" />
+    <ClCompile Include="..\core\fsmequiv.ixx" />
+    <ClCompile Include="..\core\fsmtoregex.ixx" />
+    <ClCompile Include="..\core\fsmminimize.ixx" />
+    <ClCompile Include="..\core\fsmexercise.ixx" />
+    <ClCompile Include="..\core\fsmgrammar.ixx" />
+    <ClCompile Include="..\core\fsmregex.ixx" />
+    <ClCompile Include="..\core\fsmnerode.ixx" />
+    <ClCompile Include="..\core\fsmtransduce.ixx" />
+    <ClCompile Include="..\core\fsmcodecs.ixx" />
+    <ClCompile Include="..\core\fsmanalyze.ixx" />
+    <ClCompile Include="..\core\fsmclosure.ixx" />
+    <ClCompile Include="..\core\fsmhandout.ixx" />
+    <ClCompile Include="..\core\fsmpump.ixx" />
+    <ClCompile Include="..\core\fsmlearn.ixx" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

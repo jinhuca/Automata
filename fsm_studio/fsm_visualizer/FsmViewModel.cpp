@@ -35,7 +35,7 @@ FsmViewModel::FsmViewModel(QObject *parent)
     : QObject(parent)
 {
     // Route the machine's transition trace / "ignored" notices into the log.
-    m_machine.setLogger([this](const QString &line) { appendLog(line); });
+    m_machine.setLogger([this](const std::string &line) { appendLog(fsmbridge::toQ(line)); });
 
     m_timer = new QTimer(this);
     m_timer->setInterval(m_stepInterval); // tunable; one step is watchable
@@ -62,7 +62,7 @@ bool FsmViewModel::running() const
 QVariantList FsmViewModel::pathSets() const
 {
     QVariantList out;
-    const QList<QStringList> sets = m_machine.pathSets();
+    const QList<QStringList> sets = fsmbridge::toQLists(m_machine.pathSets());
     out.reserve(sets.size());
     for (const QStringList &s : sets)
         out.push_back(s);
@@ -75,7 +75,7 @@ QVariantList FsmViewModel::pathSets() const
 QVariantList FsmViewModel::runTrace() const
 {
     QVariantList out;
-    const QList<QStringList> sets = m_machine.pathSets();
+    const QList<QStringList> sets = fsmbridge::toQLists(m_machine.pathSets());
     const int total = static_cast<int>(m_word.size());
     for (int k = 1; k < sets.size(); ++k) {
         if (k - 1 >= total)
@@ -87,13 +87,13 @@ QVariantList FsmViewModel::runTrace() const
         QStringList entryLines, exitLines;
         for (const QString &s : to) // entered = to \ from
             if (!from.contains(s)) {
-                const QString a = m_def.entry.value(s);
+                const QString a = fsmbridge::mapValue(m_def.entry, s);
                 if (!a.isEmpty())
                     entryLines << (to.size() > 1 ? QStringLiteral("%1: %2").arg(s, a) : a);
             }
         for (const QString &s : from) // exited = from \ to
             if (!to.contains(s)) {
-                const QString a = m_def.exit.value(s);
+                const QString a = fsmbridge::mapValue(m_def.exit, s);
                 if (!a.isEmpty())
                     exitLines << (from.size() > 1 ? QStringLiteral("%1: %2").arg(s, a) : a);
             }
@@ -209,16 +209,16 @@ void FsmViewModel::build(const QString &symbolsCsv,
                       strict);
 
     // Parse + validate (pure); publish the possibly-augmented definition either way.
-    fsmdef::ParseResult r = fsmdef::parseDefinition(symbolsCsv,
-                                                    statesCsv,
-                                                    transitionsText,
-                                                    initial,
-                                                    acceptCsv,
-                                                    actionsText,
-                                                    strict);
+    fsmdef::ParseResult r = fsmbridge::parseDefinition(symbolsCsv,
+                                                       statesCsv,
+                                                       transitionsText,
+                                                       initial,
+                                                       acceptCsv,
+                                                       actionsText,
+                                                       strict);
     m_def = std::move(r.def);
-    m_warnings = std::move(r.warnings);
-    m_error = std::move(r.error);
+    m_warnings = fsmbridge::toQ(r.warnings);
+    m_error = fsmbridge::toQ(r.error);
 
     // Fan the located diagnostics out into the four per-field/severity line lists
     // the editors' LineHighlighters bind to, plus the per-line message maps the
@@ -230,12 +230,12 @@ void FsmViewModel::build(const QString &symbolsCsv,
     m_txMessages.clear();
     m_actMessages.clear();
     for (const fsmdef::Diagnostic &d : r.diagnostics) {
-        if (d.field == QLatin1String("transitions")) {
+        if (d.field == "transitions") {
             (d.error ? m_txErrorLines : m_txWarningLines).append(d.line);
-            m_txMessages[d.line].append(d.message);
-        } else if (d.field == QLatin1String("actions")) {
+            m_txMessages[d.line].append(fsmbridge::toQ(d.message));
+        } else if (d.field == "actions") {
             (d.error ? m_actErrorLines : m_actWarningLines).append(d.line);
-            m_actMessages[d.line].append(d.message);
+            m_actMessages[d.line].append(fsmbridge::toQ(d.message));
         }
     }
 
@@ -256,7 +256,7 @@ void FsmViewModel::build(const QString &symbolsCsv,
                   .arg(m_def.states.size())
                   .arg(m_def.symbols.size())
                   .arg(m_def.tr.size())
-                  .arg(m_def.initial));
+                  .arg(fsmbridge::toQ(m_def.initial)));
     emit runChanged();
 }
 
@@ -294,7 +294,7 @@ void FsmViewModel::doStep(const QString &symbol)
 {
     if (!m_machine.built())
         return;
-    const bool fired = m_machine.step(symbol);
+    const bool fired = m_machine.step(symbol.toStdString());
     emit runChanged();
     if (fired)
         emit stepped();
@@ -322,7 +322,7 @@ void FsmViewModel::applyCursor(int pos)
     m_suppressLog = true;
     m_machine.reset();
     for (int k = 0; k < pos; ++k)
-        m_machine.step(m_word.at(k));
+        m_machine.step(m_word.at(k).toStdString());
     m_suppressLog = false;
     m_cursor = pos;
     emit runChanged();

@@ -13,10 +13,12 @@
 
 #include <algorithm>
 
+#include "CoreBridge.h"
 #include "Derivation.h"
 #include "FsmCodecs.h"
 #include "FsmClosure.h"
 #include "FsmHandout.h"
+#include "FsmHandoutPdf.h"
 #include "FsmConvert.h"
 #include "FsmEquiv.h"
 #include "FsmExercise.h"
@@ -55,30 +57,31 @@ QVariantMap FsmViewModel::loadFromFile(const QUrl &fileUrl)
 
 QString FsmViewModel::exportCpp(bool asEnum) const
 {
-    return fsmcodecs::exportCpp(
-        m_def, asEnum ? fsmcodecs::CppIdentity::Enum : fsmcodecs::CppIdentity::String);
+    return fsmbridge::toQ(fsmcodecs::exportCpp(
+        m_def, asEnum ? fsmcodecs::CppIdentity::Enum : fsmcodecs::CppIdentity::String));
 }
 
 QString FsmViewModel::exportDot() const
 {
-    return fsmcodecs::exportDot(m_def);
+    return fsmbridge::toQ(fsmcodecs::exportDot(m_def));
 }
 
 QString FsmViewModel::exportJflap() const
 {
-    return fsmcodecs::exportJflap(m_def);
+    return fsmbridge::toQ(fsmcodecs::exportJflap(m_def));
 }
 
 QString FsmViewModel::exportTikz() const
 {
-    return fsmcodecs::exportTikz(m_def);
+    return fsmbridge::toQ(fsmcodecs::exportTikz(m_def));
 }
 
 bool FsmViewModel::exportHandoutPdf(const QUrl &fileUrl, const QString &title,
                                     const QString &diagramPngPath, bool includeAnalysis)
 {
     const QString out = fsmstore::localPath(fileUrl);
-    const QString html = fsmhandout::buildHtml(m_def, title, includeAnalysis);
+    const QString html =
+        fsmbridge::toQ(fsmhandout::buildHtml(m_def, fsmbridge::toStd(title), includeAnalysis));
     const bool ok = fsmhandout::writePdf(html, diagramPngPath, out);
     appendLog(ok ? QStringLiteral("[export] wrote handout %1").arg(out)
                  : QStringLiteral("[export] handout PDF failed: %1").arg(out));
@@ -111,15 +114,15 @@ QString FsmViewModel::readTextFromFile(const QUrl &fileUrl)
 
 QVariantMap FsmViewModel::importCpp(const QString &code) const
 {
-    return fsmcodecs::importCpp(code);
+    return fsmbridge::actionsVar(fsmcodecs::importCpp(fsmbridge::toStd(code)));
 }
 
 QVariantMap FsmViewModel::importDot(const QString &code) const
 {
-    return fsmcodecs::importDot(code);
+    return fsmbridge::actionsVar(fsmcodecs::importDot(fsmbridge::toStd(code)));
 }
 
 QVariantMap FsmViewModel::importJflap(const QString &xml) const
 {
-    return fsmcodecs::importJflap(xml);
+    return fsmbridge::actionsVar(fsmcodecs::importJflap(fsmbridge::toStd(xml)));
 }

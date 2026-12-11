@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QVariantMap>
 
+#include "CoreBridge.h"
 #include "FsmDefinition.h"
 #include "FsmEquiv.h"
 
@@ -26,11 +27,11 @@ inline QVariantMap toFormMap(const fsmdef::FsmDefinition &d)
                             QString::fromStdString(t.to));
 
     QVariantMap out;
-    out[QStringLiteral("symbols")] = d.symbols.join(QStringLiteral(", "));
-    out[QStringLiteral("states")] = d.states.join(QStringLiteral(", "));
+    out[QStringLiteral("symbols")] = fsmbridge::toQ(d.symbols).join(QStringLiteral(", "));
+    out[QStringLiteral("states")] = fsmbridge::toQ(d.states).join(QStringLiteral(", "));
     out[QStringLiteral("transitions")] = trLines.join(QLatin1Char('\n'));
-    out[QStringLiteral("initial")] = d.initial;
-    out[QStringLiteral("accept")] = d.accept.join(QStringLiteral(", "));
+    out[QStringLiteral("initial")] = fsmbridge::toQ(d.initial);
+    out[QStringLiteral("accept")] = fsmbridge::toQ(d.accept).join(QStringLiteral(", "));
     return out;
 }
 
@@ -46,8 +47,8 @@ inline QVariantMap equivResultMap(const fsmdef::FsmDefinition &a, const fsmdef::
     out[QStringLiteral("equal")] = res.equal;
     out[QStringLiteral("hasCounterexample")] = res.known && !res.equal;
     out[QStringLiteral("counterexample")] =
-        res.counterexample.isEmpty() ? QStringLiteral("ε")
-                                     : res.counterexample.join(QLatin1Char(' '));
+        res.counterexample.empty() ? QStringLiteral("ε")
+                                   : fsmbridge::toQ(res.counterexample).join(QLatin1Char(' '));
     out[QStringLiteral("acceptedByThis")] = res.acceptedByA;
     return out;
 }

@@ -7,6 +7,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include "CoreBridge.h"
 #include "FsmAnalyze.h"
 #include "FsmCodecs.h"
 #include "FsmDefinition.h"
@@ -156,20 +157,20 @@ int run(const QStringList &args)
         return 2;
     }
 
-    const fsmdef::ParseResult pr = fsmdef::parseDefinition(d.value(QStringLiteral("symbols")).toString(),
-                                                           d.value(QStringLiteral("states")).toString(),
-                                                           d.value(QStringLiteral("transitions")).toString(),
-                                                           d.value(QStringLiteral("initial")).toString(),
-                                                           d.value(QStringLiteral("accept")).toString(),
-                                                           d.value(QStringLiteral("actions")).toString(),
-                                                           parser.isSet(strictOpt));
-    if (!pr.error.isEmpty()) {
-        err() << "error: " << pr.error << "\n";
+    const fsmdef::ParseResult pr = fsmbridge::parseDefinition(d.value(QStringLiteral("symbols")).toString(),
+                                                              d.value(QStringLiteral("states")).toString(),
+                                                              d.value(QStringLiteral("transitions")).toString(),
+                                                              d.value(QStringLiteral("initial")).toString(),
+                                                              d.value(QStringLiteral("accept")).toString(),
+                                                              d.value(QStringLiteral("actions")).toString(),
+                                                              parser.isSet(strictOpt));
+    if (!pr.error.empty()) {
+        err() << "error: " << fsmbridge::toQ(pr.error) << "\n";
         err().flush();
         return 2;
     }
-    for (const QString &w : pr.warnings)
-        err() << "warning: " << w << "\n";
+    for (const std::string &w : pr.warnings)
+        err() << "warning: " << fsmbridge::toQ(w) << "\n";
     const fsmdef::FsmDefinition &def = pr.def;
 
     bool didSomething = false;
@@ -191,9 +192,9 @@ int run(const QStringList &args)
         if (a.universalKnown)
             out() << "universal:    " << (a.universal ? "yes" : "no") << "\n";
         if (a.hasShortestAccepted)
-            out() << "shortest accepted: " << wordLabel(a.shortestAccepted) << "\n";
+            out() << "shortest accepted: " << wordLabel(fsmbridge::toQ(a.shortestAccepted)) << "\n";
         if (a.hasShortestRejected)
-            out() << "shortest rejected: " << wordLabel(a.shortestRejected) << "\n";
+            out() << "shortest rejected: " << wordLabel(fsmbridge::toQ(a.shortestRejected)) << "\n";
     }
 
     if (parser.isSet(runWordsOpt)) {
@@ -218,7 +219,7 @@ int run(const QStringList &args)
                 || body.startsWith(QLatin1String("+ ")) || body.startsWith(QLatin1String("- ")))
                 body = body.mid(1).trimmed();
             const QStringList toks = tokenize(body);
-            const bool acc = fsmanalyze::accepts(def, toks);
+            const bool acc = fsmanalyze::accepts(def, fsmbridge::toStd(toks));
             ++total;
             if (acc)
                 ++accepted;
@@ -245,13 +246,13 @@ int run(const QStringList &args)
         const QString fmt = parser.value(exportOpt).toLower();
         QString text;
         if (fmt == QLatin1String("dot"))
-            text = fsmcodecs::exportDot(def);
+            text = fsmbridge::toQ(fsmcodecs::exportDot(def));
         else if (fmt == QLatin1String("tikz"))
-            text = fsmcodecs::exportTikz(def);
+            text = fsmbridge::toQ(fsmcodecs::exportTikz(def));
         else if (fmt == QLatin1String("jflap"))
-            text = fsmcodecs::exportJflap(def);
+            text = fsmbridge::toQ(fsmcodecs::exportJflap(def));
         else if (fmt == QLatin1String("cpp"))
-            text = fsmcodecs::exportCpp(def);
+            text = fsmbridge::toQ(fsmcodecs::exportCpp(def));
         else {
             err() << "error: unknown --export fmt '" << fmt << "' (dot|tikz|jflap|cpp)\n";
             err().flush();

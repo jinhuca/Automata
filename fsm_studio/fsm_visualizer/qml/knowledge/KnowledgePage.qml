@@ -53,6 +53,78 @@ Item {
         ToolTip.text: tb.pointLeft ? "Collapse topic list" : "Show topic list"
     }
 
+    // A rounded icon button for the article-footer navigation strip. `kind` picks
+    // the glyph drawn on the Canvas: "back" (|◁ previous topic), "home" (⌂ first
+    // topic), "forward" (▷| next topic). Matches the mockup; themed from the active
+    // Theme tokens and dimmed when `enabled` is false (e.g. back on the first topic).
+    component NavBtn: Rectangle {
+        id: nb
+        property string kind: "back"     // "back" | "home" | "forward"
+        property string tip: ""
+        signal activated()
+        implicitWidth: 46; implicitHeight: 34
+        radius: 7
+        opacity: nb.enabled ? 1 : 0.35
+        color: nbArea.containsMouse && nb.enabled
+               ? Theme.button
+               : Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.04)
+        border.color: Theme.panelBorder
+        border.width: 1
+
+        Canvas {
+            id: ic
+            anchors.centerIn: parent
+            width: 20; height: 16
+            property color stroke: Theme.textPrimary
+            onStrokeChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                ctx.strokeStyle = ic.stroke;
+                ctx.fillStyle = ic.stroke;
+                ctx.lineWidth = 1.6;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                var w = width, h = height, cy = h / 2;
+                if (nb.kind === "home") {
+                    ctx.beginPath();                 // roof
+                    ctx.moveTo(2, h * 0.55);
+                    ctx.lineTo(w / 2, 1);
+                    ctx.lineTo(w - 2, h * 0.55);
+                    ctx.stroke();
+                    ctx.beginPath();                 // walls
+                    ctx.moveTo(w * 0.23, h * 0.48);
+                    ctx.lineTo(w * 0.23, h - 1);
+                    ctx.lineTo(w * 0.77, h - 1);
+                    ctx.lineTo(w * 0.77, h * 0.48);
+                    ctx.stroke();
+                } else if (nb.kind === "back") {
+                    ctx.beginPath();                 // leading bar
+                    ctx.moveTo(3, 2); ctx.lineTo(3, h - 2); ctx.stroke();
+                    ctx.beginPath();                 // left triangle
+                    ctx.moveTo(w - 3, 2); ctx.lineTo(6, cy); ctx.lineTo(w - 3, h - 2);
+                    ctx.closePath(); ctx.fill();
+                } else {
+                    ctx.beginPath();                 // right triangle
+                    ctx.moveTo(3, 2); ctx.lineTo(w - 6, cy); ctx.lineTo(3, h - 2);
+                    ctx.closePath(); ctx.fill();
+                    ctx.beginPath();                 // trailing bar
+                    ctx.moveTo(w - 3, 2); ctx.lineTo(w - 3, h - 2); ctx.stroke();
+                }
+            }
+        }
+        MouseArea {
+            id: nbArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: nb.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (nb.enabled) nb.activated()
+        }
+        ToolTip.visible: nbArea.containsMouse && nb.tip.length > 0
+        ToolTip.delay: 400
+        ToolTip.text: nb.tip
+    }
+
     // ---- Typography & colour placeholders -------------------------------------
     // The single place to restyle the Knowledge article without touching the
     // delegates below. Override these to pin custom fonts/colours.
@@ -92,6 +164,21 @@ Item {
             if (kb.topics[i].id === id) return kb.topics[i];
         return null;
     }
+
+    // Flat navigation over the whole topic list (the footer buttons + PgUp/PgDown/
+    // Home keys). The topic browser groups by category, but "previous/next/first"
+    // walk the underlying kb.topics order, so stepping crosses category boundaries
+    // in the same order the list shows top-to-bottom. `currentIndex` is -1 until a
+    // topic is selected; it stays reactive to currentId so the buttons enable/disable.
+    readonly property int topicCount: kb.topics.length
+    readonly property int currentIndex: {
+        for (var i = 0; i < kb.topics.length; i++)
+            if (kb.topics[i].id === page.currentId) return i;
+        return -1;
+    }
+    function goBack()    { if (page.currentIndex > 0) page.currentId = kb.topics[page.currentIndex - 1].id; }
+    function goForward() { if (page.currentIndex >= 0 && page.currentIndex < page.topicCount - 1) page.currentId = kb.topics[page.currentIndex + 1].id; }
+    function goHome()    { if (page.topicCount > 0) page.currentId = kb.topics[0].id; }
     // Topics filtered by the search text, grouped by category (first-seen order).
     function computeGroups(q) {
         var ql = (q || "").toLowerCase();
@@ -197,6 +284,13 @@ Item {
     Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: kZoomPane.zoomIn() }
     Shortcut { sequence: "Ctrl+-"; onActivated: kZoomPane.zoomOut() }
     Shortcut { sequence: "Ctrl+0"; onActivated: kZoomPane.resetZoom() }
+
+    // Flat topic navigation from the keyboard, mirroring the footer buttons:
+    // PgUp = previous, PgDown = next, Home = first topic. Disabled while the search
+    // field has focus so these keys keep their normal in-field meaning there.
+    Shortcut { sequence: "PgUp";   enabled: !searchField.activeFocus; onActivated: page.goBack() }
+    Shortcut { sequence: "PgDown"; enabled: !searchField.activeFocus; onActivated: page.goForward() }
+    Shortcut { sequence: "Home";   enabled: !searchField.activeFocus; onActivated: page.goHome() }
     Component.onCompleted: {
         var t = (settings.topicId && page.topicById(settings.topicId)) ? settings.topicId
                                                                        : (kb.topics.length ? kb.topics[0].id : "");
@@ -335,16 +429,19 @@ Item {
                 SplitView.minimumWidth: 360
                 background: Rectangle { color: Theme.panelBg; border.color: Theme.panelBorder; radius: 8 }
 
-                ScrollView {
+                // Pinned header + scrollable body + fixed footer navigation strip.
+                ColumnLayout {
                     anchors.fill: parent
-                    clip: true
-                    contentWidth: availableWidth
+                    spacing: 10
 
+                    // Pinned header: the title, summary and separator stay in view
+                    // while the article body scrolls, so the reader always sees which
+                    // topic they're on. Inset horizontally to match the body text.
                     ColumnLayout {
-                        // Inset the article from the frame edges (left/right breathing room).
                         readonly property int hMargin: 24
-                        x: hMargin
-                        width: parent.width - 2 * hMargin
+                        Layout.fillWidth: true
+                        Layout.leftMargin: hMargin
+                        Layout.rightMargin: hMargin
                         spacing: 10
 
                         // Title + (for examples) deep-link into the Studio.
@@ -398,45 +495,87 @@ Item {
                         }
 
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.panelBorder }
+                    }
 
-                        // Markdown article body, split into one block per paragraph (and per
-                        // list item / table / fenced block). Spacing is set per block via
-                        // topMargin: a full line before each block, but only a half line
-                        // between consecutive bullets. Each block is a read-only TextEdit
-                        // (not a plain Text) so the rendered content can be selected and
-                        // copied (Ctrl+C).
+                    ScrollView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            visible: !!page.current
-                            spacing: 0   // gaps come from each delegate's Layout.topMargin
+                            // Inset the article body from the frame edges (matches the pinned header).
+                            readonly property int hMargin: 24
+                            x: hMargin
+                            width: parent.width - 2 * hMargin
+                            spacing: 10
 
-                            Repeater {
-                                model: page.bodyBlocks
-                                delegate: TextEdit {
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true
-                                    // full line before a block; half line between two bullets.
-                                    Layout.topMargin: index === 0 ? 0
-                                        : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
-                                    text: modelData.text
-                                    textFormat: TextEdit.MarkdownText
-                                    wrapMode: TextEdit.WordWrap
-                                    readOnly: true
-                                    selectByMouse: true
-                                    selectByKeyboard: true
-                                    persistentSelection: true
-                                    color: kbStyle.bodyColor
-                                    selectionColor: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
-                                    selectedTextColor: Theme.textPrimary
-                                    font.family: kbStyle.bodyFontFamily
-                                    font.pixelSize: kbStyle.bodyFontSize
-                                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                            // Markdown article body, split into one block per paragraph (and per
+                            // list item / table / fenced block). Spacing is set per block via
+                            // topMargin: a full line before each block, but only a half line
+                            // between consecutive bullets. Each block is a read-only TextEdit
+                            // (not a plain Text) so the rendered content can be selected and
+                            // copied (Ctrl+C).
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: !!page.current
+                                spacing: 0   // gaps come from each delegate's Layout.topMargin
+
+                                Repeater {
+                                    model: page.bodyBlocks
+                                    delegate: TextEdit {
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        // full line before a block; half line between two bullets.
+                                        Layout.topMargin: index === 0 ? 0
+                                            : (modelData.list && page.bodyBlocks[index - 1].list ? 8 : 16)
+                                        text: modelData.text
+                                        textFormat: TextEdit.MarkdownText
+                                        wrapMode: TextEdit.WordWrap
+                                        readOnly: true
+                                        selectByMouse: true
+                                        selectByKeyboard: true
+                                        persistentSelection: true
+                                        color: kbStyle.bodyColor
+                                        selectionColor: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35)
+                                        selectedTextColor: Theme.textPrimary
+                                        font.family: kbStyle.bodyFontFamily
+                                        font.pixelSize: kbStyle.bodyFontSize
+                                        onLinkActivated: (link) => Qt.openUrlExternally(link)
+                                    }
                                 }
                             }
-                        }
 
-                        Item { Layout.fillHeight: true }   // push content to the top
+                            Item { Layout.fillHeight: true }   // push content to the top
+                        }
+                    }   // end ScrollView
+
+                    // Footer navigation: previous / first / next topic. Mirrors the
+                    // PgUp / Home / PgDown shortcuts; back and forward dim at the ends
+                    // of the topic list. Centred under the article, per the mockup.
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.bottomMargin: 4
+                        visible: !!page.current
+                        spacing: 10
+                        NavBtn {
+                            kind: "back"
+                            tip: "Previous topic (PgUp)"
+                            enabled: page.currentIndex > 0
+                            onActivated: page.goBack()
+                        }
+                        NavBtn {
+                            kind: "home"
+                            tip: "First topic (Home)"
+                            onActivated: page.goHome()
+                        }
+                        NavBtn {
+                            kind: "forward"
+                            tip: "Next topic (PgDown)"
+                            enabled: page.currentIndex >= 0 && page.currentIndex < page.topicCount - 1
+                            onActivated: page.goForward()
+                        }
                     }
                 }
             }

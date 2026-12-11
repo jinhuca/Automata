@@ -53,11 +53,11 @@ fsmtransduce::Outputs parseOutputs(const QString &kind, const QString &text)
         const QString rhs = colon >= 0 ? line.mid(colon + 1).trimmed() : QString();
         if (moore) {
             if (!lhs.isEmpty())
-                o.moore[lhs] = rhs;
+                o.moore[lhs.toStdString()] = rhs.toStdString();
         } else {
             const QStringList parts = lhs.split(sep, Qt::SkipEmptyParts);
             if (parts.size() >= 2)
-                o.mealy[parts[0]][parts[1]] = rhs;
+                o.mealy[parts[0].toStdString()][parts[1].toStdString()] = rhs.toStdString();
         }
     }
     return o;
@@ -67,7 +67,7 @@ QString mooreOutputsToText(const fsmtransduce::Outputs &o, const QStringList &st
 {
     QStringList lines;
     for (const QString &s : states)
-        lines << QStringLiteral("%1 : %2").arg(s, o.moore.value(s));
+        lines << QStringLiteral("%1 : %2").arg(s, fsmbridge::mapValue(o.moore, s));
     return lines.join(QLatin1Char('\n'));
 }
 
@@ -77,7 +77,8 @@ QString mealyOutputsToText(const fsmtransduce::Outputs &o, const fsmdef::FsmDefi
     for (const fsmdef::Transition &t : def.tr) {
         const QString from = QString::fromStdString(t.from);
         const QString sym = QString::fromStdString(t.sym);
-        lines << QStringLiteral("%1, %2 : %3").arg(from, sym, o.mealy.value(from).value(sym));
+        lines << QStringLiteral("%1, %2 : %3")
+                     .arg(from, sym, fsmbridge::toQ(fsmtransduce::mealyOut(o, t.from, t.sym)));
     }
     return lines.join(QLatin1Char('\n'));
 }
@@ -101,12 +102,12 @@ QVariantMap FsmViewModel::runTransducer(const QString &kind, const QString &outp
         ? QStringList()
         : word.trimmed().split(tokenSep, Qt::SkipEmptyParts);
 
-    const fsmtransduce::Trace tr = fsmtransduce::run(m_def, outs, k, tokens);
+    const fsmtransduce::Trace tr = fsmtransduce::run(m_def, outs, k, fsmbridge::toStd(tokens));
     out[QStringLiteral("ok")] = tr.ok;
-    out[QStringLiteral("output")] = tr.output;
-    out[QStringLiteral("states")] = tr.states;
-    out[QStringLiteral("inputs")] = tr.inputs;
-    out[QStringLiteral("outputs")] = tr.outputs;
+    out[QStringLiteral("output")] = fsmbridge::toQ(tr.output);
+    out[QStringLiteral("states")] = fsmbridge::toQ(tr.states);
+    out[QStringLiteral("inputs")] = fsmbridge::toQ(tr.inputs);
+    out[QStringLiteral("outputs")] = fsmbridge::toQ(tr.outputs);
     return out;
 }
 
@@ -120,7 +121,7 @@ QVariantMap FsmViewModel::convertTransducer(const QString &kind, const QString &
         const fsmtransduce::Outputs me = parseOutputs(kind, outputsText);
         const fsmtransduce::MooreResult r = fsmtransduce::mealyToMoore(m_def, me);
         out[QStringLiteral("kind")] = QStringLiteral("moore");
-        out[QStringLiteral("outputsText")] = mooreOutputsToText(r.out, r.def.states);
+        out[QStringLiteral("outputsText")] = mooreOutputsToText(r.out, fsmbridge::toQ(r.def.states));
         out[QStringLiteral("machine")] = toFormMap(r.def);
         out[QStringLiteral("split")] = r.def.states.size() > m_def.states.size();
     } else {
@@ -153,7 +154,7 @@ QVariantMap FsmViewModel::minimizeTransducer(const QString &kind, const QString 
     out[QStringLiteral("machine")] = toFormMap(r.def);
     out[QStringLiteral("outputsText")] = (k == fsmtransduce::Kind::Mealy)
                                              ? mealyOutputsToText(r.out, r.def)
-                                             : mooreOutputsToText(r.out, r.def.states);
+                                             : mooreOutputsToText(r.out, fsmbridge::toQ(r.def.states));
     out[QStringLiteral("merged")] = r.def.states.size() < m_def.states.size();
     return out;
 }
@@ -174,7 +175,7 @@ QVariantMap FsmViewModel::checkTransducerEquivalence(const QString &kind,
 
     // Parse the other window's form-map into a definition (not re-validated
     // strictly — it was a built machine on the far side), with its own outputs.
-    const fsmdef::ParseResult pr = fsmdef::parseDefinition(
+    const fsmdef::ParseResult pr = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -192,10 +193,11 @@ QVariantMap FsmViewModel::checkTransducerEquivalence(const QString &kind,
     out[QStringLiteral("equal")] = r.equal;
     out[QStringLiteral("hasCounterexample")] = r.known && !r.equal;
     out[QStringLiteral("counterexample")] =
-        r.counterexample.isEmpty() ? QStringLiteral("λ") : r.counterexample.join(QLatin1Char(' '));
-    out[QStringLiteral("outThis")] = r.outA.isEmpty() ? QStringLiteral("λ") : r.outA;
-    out[QStringLiteral("outOther")] = r.outB.isEmpty() ? QStringLiteral("λ") : r.outB;
-    out[QStringLiteral("reason")] = r.reason;
+        r.counterexample.empty() ? QStringLiteral("λ")
+                                 : fsmbridge::toQ(r.counterexample).join(QLatin1Char(' '));
+    out[QStringLiteral("outThis")] = r.outA.empty() ? QStringLiteral("λ") : fsmbridge::toQ(r.outA);
+    out[QStringLiteral("outOther")] = r.outB.empty() ? QStringLiteral("λ") : fsmbridge::toQ(r.outB);
+    out[QStringLiteral("reason")] = fsmbridge::toQ(r.reason);
     return out;
 }
 
@@ -219,7 +221,7 @@ QVariantMap FsmViewModel::composeTransducer(const QString &order, const QString 
         return fsmtransduce::mooreToMealy(def, parseOutputs(QStringLiteral("moore"), text));
     };
 
-    const fsmdef::ParseResult pr = fsmdef::parseDefinition(
+    const fsmdef::ParseResult pr = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -258,7 +260,7 @@ QString FsmViewModel::defaultTransducerOutputs(const QString &kind) const
     const fsmtransduce::Outputs blank;
     if (kind == QLatin1String("mealy"))
         return mealyOutputsToText(blank, m_def);
-    return mooreOutputsToText(blank, m_def.states);
+    return mooreOutputsToText(blank, fsmbridge::toQ(m_def.states));
 }
 
 void FsmViewModel::setTransducerKind(const QString &kind)
@@ -301,8 +303,8 @@ QVariantMap FsmViewModel::transducerStateOutputs() const
     QVariantMap out;
     const fsmtransduce::Outputs o = parseOutputs(QStringLiteral("moore"), m_mooreOutputs);
     for (auto it = o.moore.cbegin(); it != o.moore.cend(); ++it)
-        if (!it.value().isEmpty())
-            out.insert(it.key(), it.value());
+        if (!it->second.empty())
+            out.insert(fsmbridge::toQ(it->first), fsmbridge::toQ(it->second));
     return out;
 }
 
@@ -311,9 +313,10 @@ QVariantMap FsmViewModel::transducerEdgeOutputs() const
     QVariantMap out;
     const fsmtransduce::Outputs o = parseOutputs(QStringLiteral("mealy"), m_mealyOutputs);
     for (auto from = o.mealy.cbegin(); from != o.mealy.cend(); ++from)
-        for (auto sym = from.value().cbegin(); sym != from.value().cend(); ++sym)
-            if (!sym.value().isEmpty())
-                out.insert(from.key() + QChar(0x001F) + sym.key(), sym.value());
+        for (auto sym = from->second.cbegin(); sym != from->second.cend(); ++sym)
+            if (!sym->second.empty())
+                out.insert(fsmbridge::toQ(from->first) + QChar(0x001F) + fsmbridge::toQ(sym->first),
+                           fsmbridge::toQ(sym->second));
     return out;
 }
 
@@ -332,8 +335,8 @@ QString FsmViewModel::runOutput() const
     const fsmtransduce::Outputs outs = parseOutputs(
         (k == fsmtransduce::Kind::Mealy) ? QStringLiteral("mealy") : QStringLiteral("moore"), text);
     const QStringList prefix = m_word.mid(0, m_cursor);
-    const fsmtransduce::Trace tr = fsmtransduce::run(m_def, outs, k, prefix);
-    return tr.output;
+    const fsmtransduce::Trace tr = fsmtransduce::run(m_def, outs, k, fsmbridge::toStd(prefix));
+    return fsmbridge::toQ(tr.output);
 }
 
 QVariantMap FsmViewModel::complementMachine() const
@@ -353,7 +356,7 @@ QVariantMap FsmViewModel::combineMachine(const QString &op, const QVariantMap &o
     else if (op == QLatin1String("difference"))
         binOp = fsmclosure::BinOp::Difference;
 
-    fsmdef::ParseResult r = fsmdef::parseDefinition(
+    fsmdef::ParseResult r = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -388,7 +391,7 @@ QVariantMap FsmViewModel::concatMachine(const QVariantMap &otherForm) const
 {
     if (!m_machine.built())
         return {};
-    const fsmdef::ParseResult r = fsmdef::parseDefinition(
+    const fsmdef::ParseResult r = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -403,7 +406,7 @@ QVariantMap FsmViewModel::symmetricDifferenceProduct(const QVariantMap &otherFor
 {
     if (!m_machine.built())
         return {};
-    const fsmdef::ParseResult r = fsmdef::parseDefinition(
+    const fsmdef::ParseResult r = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -420,8 +423,8 @@ QVariantMap FsmViewModel::symmetricDifferenceProduct(const QVariantMap &otherFor
     out[QStringLiteral("derivation")] = fsmderiv::toVariant(trace);
     out[QStringLiteral("equivalent")] = w.equivalent;
     out[QStringLiteral("word")] =
-        w.word.isEmpty() ? QStringLiteral("ε") : w.word.join(QLatin1Char(' '));
-    out[QStringLiteral("witness")] = w.witness;
+        w.word.empty() ? QStringLiteral("ε") : fsmbridge::toQ(w.word).join(QLatin1Char(' '));
+    out[QStringLiteral("witness")] = fsmbridge::toQ(w.witness);
     return out;
 }
 
@@ -429,7 +432,7 @@ QVariantMap FsmViewModel::containmentProduct(const QVariantMap &otherForm) const
 {
     if (!m_machine.built())
         return {};
-    const fsmdef::ParseResult r = fsmdef::parseDefinition(
+    const fsmdef::ParseResult r = fsmbridge::parseDefinition(
         otherForm.value(QStringLiteral("symbols")).toString(),
         otherForm.value(QStringLiteral("states")).toString(),
         otherForm.value(QStringLiteral("transitions")).toString(),
@@ -446,7 +449,7 @@ QVariantMap FsmViewModel::containmentProduct(const QVariantMap &otherForm) const
     out[QStringLiteral("derivation")] = fsmderiv::toVariant(trace);
     out[QStringLiteral("contained")] = c.contained;
     out[QStringLiteral("word")] =
-        c.word.isEmpty() ? QStringLiteral("ε") : c.word.join(QLatin1Char(' '));
-    out[QStringLiteral("witness")] = c.witness;
+        c.word.empty() ? QStringLiteral("ε") : fsmbridge::toQ(c.word).join(QLatin1Char(' '));
+    out[QStringLiteral("witness")] = fsmbridge::toQ(c.witness);
     return out;
 }

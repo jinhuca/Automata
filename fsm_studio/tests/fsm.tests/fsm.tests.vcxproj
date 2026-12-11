@@ -34,6 +34,7 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
@@ -50,7 +51,26 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="ModuleTestSupport.h" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="tests.cpp" />
+    <ClCompile Include="test_fsmanalyze.cpp" />
+    <ClCompile Include="test_fsmclosure.cpp" />
+    <ClCompile Include="test_fsmcodecs.cpp" />
+    <ClCompile Include="test_fsmconvert.cpp" />
+    <ClCompile Include="test_fsmdefinition.cpp" />
+    <ClCompile Include="test_fsmequiv.cpp" />
+    <ClCompile Include="test_fsmexercise.cpp" />
+    <ClCompile Include="test_fsmgrammar.cpp" />
+    <ClCompile Include="test_fsmhandout.cpp" />
+    <ClCompile Include="test_fsmlearn.cpp" />
+    <ClCompile Include="test_fsmminimize.cpp" />
+    <ClCompile Include="test_fsmnerode.cpp" />
+    <ClCompile Include="test_fsmpump.cpp" />
+    <ClCompile Include="test_fsmregex.cpp" />
+    <ClCompile Include="test_fsmtoregex.cpp" />
+    <ClCompile Include="test_fsmtransduce.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\fsm\fsm.vcxproj">

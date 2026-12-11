@@ -10,6 +10,7 @@ import "topics/machines.js" as Machines
 import "topics/conversions.js" as Conversions
 import "topics/applications.js" as Applications
 import "topics/examples.js" as Examples
+import "topics/architecture.js" as Architecture
 import "topics/appendix.js" as Appendix
 
 // Data for the FSM Knowledge workspace: a flat list of topics grouped by
@@ -45,5 +46,5 @@ QtObject {
     // Introduction first, Appendix last.
     readonly property var topics: Intro.topics.concat(
         Guide.topics, Overview.topics, Machines.topics, Conversions.topics,
-        Applications.topics, Examples.topics, Appendix.topics)
+        Applications.topics, Examples.topics, Architecture.topics, Appendix.topics)
 }
