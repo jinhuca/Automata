@@ -7,6 +7,7 @@
 #include "FsmAnalyze.h"
 #include "FsmDefinition.h"
 #include "FsmEquiv.h"
+#include "FsmRegex.h"
 
 using fsmdef::FsmDefinition;
 using fsmdef::Transition;
@@ -56,6 +57,7 @@ class TstFsmEquiv : public QObject {
     void nfaEqualsEquivalentDfa();
     void differentAlphabets();
     void selfEquivalent();
+    void regexPairEquivalence();
 };
 
 void TstFsmEquiv::equalDespiteDifferentShapes()
@@ -139,6 +141,29 @@ void TstFsmEquiv::selfEquivalent()
     const auto r = fsmequiv::equivalent(endsWithA_min(), endsWithA_min());
     QVERIFY(r.known);
     QVERIFY(r.equal);
+}
+
+// The exact path FsmViewModel::regexEquivalence relies on: build an NFA from each
+// regex (Thompson), then run the equivalence check.
+void TstFsmEquiv::regexPairEquivalence()
+{
+    auto equivRegex = [](const QString &r1, const QString &r2) {
+        QString e1, e2;
+        const FsmDefinition a = fsmregex::toNfa(r1, &e1);
+        const FsmDefinition b = fsmregex::toNfa(r2, &e2);
+        Q_ASSERT(e1.isEmpty() && e2.isEmpty());
+        return fsmequiv::equivalent(a, b);
+    };
+
+    // Different syntax, same language.
+    QVERIFY(equivRegex(QStringLiteral("(a|b)*"), QStringLiteral("(a*b*)*")).equal);
+    QVERIFY(equivRegex(QStringLiteral("a(ba)*"), QStringLiteral("(ab)*a")).equal);
+
+    // Genuinely different languages → a distinguishing word.
+    const fsmequiv::Result r = equivRegex(QStringLiteral("a*"), QStringLiteral("a*b*"));
+    QVERIFY(r.known);
+    QVERIFY(!r.equal);
+    QVERIFY(!r.counterexample.isEmpty());  // e.g. "b", in a*b* but not a*
 }
 
 QTEST_MAIN(TstFsmEquiv)

@@ -23,7 +23,13 @@ endif()
 
 qt_add_executable(appFsmStudio
     main.cpp
+    FsmHeadless.cpp
+    FsmHeadless.h
     FsmViewModel.cpp
+    FsmViewModel_transforms.cpp
+    FsmViewModel_transduce.cpp
+    FsmViewModel_io.cpp
+    FsmViewModelInternal.h
     FsmViewModel.h
     FsmDefinition.cpp
     FsmDefinition.h
@@ -43,6 +49,12 @@ qt_add_executable(appFsmStudio
     FsmRegex.h
     FsmToRegex.cpp
     FsmToRegex.h
+    FsmGrammar.cpp
+    FsmGrammar.h
+    FsmLearn.cpp
+    FsmLearn.h
+    FsmExercise.cpp
+    FsmExercise.h
     FsmAnalyze.cpp
     FsmAnalyze.h
     FsmEquiv.cpp
@@ -84,6 +96,7 @@ qt_add_qml_module(appFsmStudio
     URI FsmStudio
     VERSION 1.0
     QML_FILES
+        qml/panels/BuildPanel.qml
         # Module entry + theme singleton (kept at the qml/ root).
         qml/Main.qml
         qml/Theme.qml
@@ -120,6 +133,14 @@ qt_add_qml_module(appFsmStudio
         # Knowledge (help) pages.
         qml/knowledge/KnowledgePage.qml
         qml/knowledge/KnowledgeContent.qml
+        qml/knowledge/topics/intro.js
+        qml/knowledge/topics/guide.js
+        qml/knowledge/topics/overview.js
+        qml/knowledge/topics/machines.js
+        qml/knowledge/topics/conversions.js
+        qml/knowledge/topics/applications.js
+        qml/knowledge/topics/examples.js
+        qml/knowledge/topics/appendix.js
         # Dialogs.
         qml/dialogs/Dialogs.qml
         # Small reusable visual atoms.
@@ -158,6 +179,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/qml" PREFIX "Qmls" FILES
     qml/views/graph3d/GraphNodes3D.qml
     qml/views/graph3d/GraphEdgeHandles3D.qml
     qml/views/graph3d/Overlay3D.qml
+    qml/panels/BuildPanel.qml
     qml/panels/StylePanel.qml
     qml/panels/LogPanel.qml
     qml/panels/DerivationPanel.qml
@@ -170,6 +192,14 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/qml" PREFIX "Qmls" FILES
     qml/panels/TitleBar.qml
     qml/knowledge/KnowledgePage.qml
     qml/knowledge/KnowledgeContent.qml
+    qml/knowledge/topics/intro.js
+    qml/knowledge/topics/guide.js
+    qml/knowledge/topics/overview.js
+    qml/knowledge/topics/machines.js
+    qml/knowledge/topics/conversions.js
+    qml/knowledge/topics/applications.js
+    qml/knowledge/topics/examples.js
+    qml/knowledge/topics/appendix.js
     qml/dialogs/Dialogs.qml
     qml/controls/ActionGlyph.qml
     qml/controls/ToolDivider.qml
@@ -299,6 +329,71 @@ target_include_directories(tst_fsmtoregex PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tst_fsmtoregex PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME fsmtoregex COMMAND tst_fsmtoregex)
 
+# Right-linear grammar ⇄ NFA tests (round-trip through fsmregex / fsmequiv). Pure
+# QtCore + fsmdef.
+qt_add_executable(tst_fsmgrammar
+    tests/tst_fsmgrammar.cpp
+    FsmGrammar.cpp
+    FsmGrammar.h
+    FsmRegex.cpp
+    FsmRegex.h
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmConvert.cpp
+    FsmConvert.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmgrammar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmgrammar PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmgrammar COMMAND tst_fsmgrammar)
+
+# Angluin L✶ learning tests: the learned DFA is equivalent to the target and minimal
+# (state count matches fsmminimize). Pure QtCore + fsmdef.
+qt_add_executable(tst_fsmlearn
+    tests/tst_fsmlearn.cpp
+    FsmLearn.cpp
+    FsmLearn.h
+    FsmRegex.cpp
+    FsmRegex.h
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmConvert.cpp
+    FsmConvert.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmlearn PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmlearn PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmlearn COMMAND tst_fsmlearn)
+
+# Random exercise-generator tests: every generated reference regex's language is
+# verified against an independent predicate (reusing fsmregex to compile it). Pure
+# QtCore + fsmdef.
+qt_add_executable(tst_fsmexercise
+    tests/tst_fsmexercise.cpp
+    FsmExercise.cpp
+    FsmExercise.h
+    FsmRegex.cpp
+    FsmRegex.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmexercise PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmexercise PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmexercise COMMAND tst_fsmexercise)
+
 # Language-analysis tests (empty / finite / universal / shortest words).
 qt_add_executable(tst_fsmanalyze
     tests/tst_fsmanalyze.cpp
@@ -324,6 +419,8 @@ qt_add_executable(tst_fsmequiv
     FsmAnalyze.h
     FsmMinimize.cpp
     FsmMinimize.h
+    FsmRegex.cpp
+    FsmRegex.h
     Derivation.h
     FsmDefinition.cpp
     FsmDefinition.h
@@ -354,6 +451,26 @@ qt_add_executable(tst_fsmclosure
 target_include_directories(tst_fsmclosure PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tst_fsmclosure PRIVATE Qt6::Test Qt6::Core)
 add_test(NAME fsmclosure COMMAND tst_fsmclosure)
+
+# NFA → DFA conversion + ε-removal tests (fsmconvert). Pure QtCore + fsmdef;
+# correctness checked via language equivalence (fsmequiv).
+qt_add_executable(tst_fsmconvert
+    tests/tst_fsmconvert.cpp
+    FsmConvert.cpp
+    FsmConvert.h
+    FsmEquiv.cpp
+    FsmEquiv.h
+    FsmAnalyze.cpp
+    FsmAnalyze.h
+    FsmMinimize.cpp
+    FsmMinimize.h
+    Derivation.h
+    FsmDefinition.cpp
+    FsmDefinition.h
+)
+target_include_directories(tst_fsmconvert PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tst_fsmconvert PRIVATE Qt6::Test Qt6::Core)
+add_test(NAME fsmconvert COMMAND tst_fsmconvert)
 
 # Myhill–Nerode distinguishability tests (table-filling partition). Pure QtCore +
 # fsmdef.

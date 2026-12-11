@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- two placed states joined by an edge -->
+  <path d="M20 22 h16" fill="none" stroke="#4789EB" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="40,22 31,18 31,26" fill="#4789EB"/>
+  <circle cx="14" cy="22" r="8" fill="#4789EB" fill-opacity="0.20" stroke="#4789EB" stroke-width="3"/>
+  <circle cx="48" cy="22" r="8" fill="#4789EB" fill-opacity="0.20" stroke="#4789EB" stroke-width="3"/>
+  <!-- pencil editing a new state -->
+  <path d="M30 54 L47 37 l6 6 L36 60 L28 62 Z" fill="#f59e0b" fill-opacity="0.22" stroke="#f59e0b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M44 40 l6 6" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+</svg>

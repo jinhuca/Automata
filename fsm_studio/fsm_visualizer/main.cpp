@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QCoreApplication>
 #include <QFont>
 #include <QFontDatabase>
 #include <QIcon>
@@ -11,6 +12,8 @@
 #include <QSettings>
 #include <QSplashScreen>
 #include <QTimer>
+
+#include "FsmHeadless.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "0.0.0" // normally injected from the CMake project version
@@ -117,6 +120,19 @@ static QPixmap makeSplashPixmap(qreal dpr)
 
 int main(int argc, char *argv[])
 {
+    // Headless CLI: when launched with --headless, run without any GUI (QtCore only,
+    // no QML / no display) and exit. Decided before QApplication so no display or
+    // window system is required — enables scripted, reproducible experiments.
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--headless") == 0) {
+            QCoreApplication app(argc, argv);
+            QCoreApplication::setOrganizationName(QStringLiteral("fsm_studio"));
+            QCoreApplication::setApplicationName(QStringLiteral("fsm_visualizer"));
+            QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
+            return fsmheadless::run(app.arguments());
+        }
+    }
+
     // Drop the benign "Updates can only be scheduled from GUI thread" resize warning
     // (see filterKnownBenignWarnings); everything else logs normally.
     g_prevMsgHandler = qInstallMessageHandler(filterKnownBenignWarnings);

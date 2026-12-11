@@ -9,13 +9,7 @@
     },
     "run": {
         "stepInterval": 550,
-        "word": "CatheterConnected Prepare ChargeComplete Pace Confirm Deliver AblateComplete CooldownStart Standby\n CatheterDisconnected CatheterConnected"
-    },
-    "transducer": {
-        "kind": "moore",
-        "mealy": "",
-        "moore": "",
-        "overlay": false
+        "word": "CatheterConnected Prepare ChargeComplete Pace Confirm Deliver AblateComplete CooldownStart Standby\n CatheterDisconnected CatheterConnected Prepare CatheterConnected CatheterConnected CatheterConnected"
     },
     "ui": {
         "locked": false,
@@ -307,9 +301,9 @@
         "tokenStyle": "chevron"
     },
     "window": {
-        "height": 920,
-        "width": 2293,
-        "x": 0,
-        "y": 0
+        "height": 1045,
+        "width": 1933,
+        "x": -1015,
+        "y": -2167
     }
 }

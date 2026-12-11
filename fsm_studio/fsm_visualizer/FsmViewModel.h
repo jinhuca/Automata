@@ -42,6 +42,9 @@ class FsmViewModel : public QObject {
   // True when the definition is deterministic (no ε-moves, ≤1 target per
   // (from, symbol)). Drives the DFA/NFA badge.
   Q_PROPERTY(bool deterministic READ deterministic NOTIFY definitionChanged)
+  // True when the built definition has at least one ε-move. Gates the "Remove ε"
+  // transform button (only meaningful for an ε-NFA).
+  Q_PROPERTY(bool hasEpsilon READ hasEpsilon NOTIFY definitionChanged)
   // 0-based line numbers (within each field's text) carrying a diagnostic from the
   // last build, split by severity. Feed to the LineHighlighter on the matching
   // TextArea so the offending transition/action lines are underlined (error = red,
@@ -161,6 +164,7 @@ class FsmViewModel : public QObject {
   QString error() const { return m_error; }
   QStringList warnings() const { return m_warnings; }
   bool deterministic() const { return m_def.deterministic; }
+  bool hasEpsilon() const;
   bool minimal() const;
   QVariantMap analysis() const;
   QString transducerKind() const { return m_transducerKind; }
@@ -226,6 +230,14 @@ class FsmViewModel : public QObject {
   // nothing is built. Subset states are named "{q0|q1}" (comma-free so they survive
   // the CSV form fields).
   Q_INVOKABLE QVariantMap convertToDfa();
+  // Remove ε-moves, producing an equivalent ε-free NFA over the same states; returns
+  // the same form field-map as convertToDfa() and records the per-state derivation.
+  // Empty map when nothing is built.
+  Q_INVOKABLE QVariantMap removeEpsilon();
+  // Complete a partial DFA into a total one (missing moves routed to a non-accepting
+  // "∅" dead state); same language, same form field-map + derivation as convertToDfa().
+  // Empty map when nothing is built.
+  Q_INVOKABLE QVariantMap completeDfa();
   // Build the unique minimal DFA (Moore partition refinement) from the current
   // definition and return it as the same form field-map as convertToDfa(), for
   // the view to load + rebuild. Records the refinement derivation (see the
@@ -237,6 +249,12 @@ class FsmViewModel : public QObject {
   // rebuild. Records the construction derivation (see `derivation`). On a parse
   // error, returns a map { error: "message" } instead and leaves the form alone.
   Q_INVOKABLE QVariantMap regexToNfa(const QString& regex);
+  // Decide whether two regular expressions denote the same language (build an NFA
+  // from each via Thompson, then run the equivalence check). Returns the same map as
+  // checkEquivalence { known, equal, hasCounterexample, counterexample,
+  // acceptedByThis } — `acceptedByThis` meaning the distinguishing word is matched by
+  // `r1` (the left regex) only — or { error } if either regex fails to parse.
+  Q_INVOKABLE QVariantMap regexEquivalence(const QString& r1, const QString& r2) const;
   // Record the Myhill–Nerode distinguishability derivation (the table-filling
   // algorithm) for the current machine into the `derivation` property, for the
   // Steps panel to narrate and tint by equivalence class. Pure insight — it changes
@@ -248,6 +266,19 @@ class FsmViewModel : public QObject {
   // when nothing is built). Records the elimination derivation (see `derivation`)
   // so the Steps panel can narrate it over the current machine.
   Q_INVOKABLE QString toRegex();
+  // Right-linear grammar ⇄ NFA (see FsmGrammar). grammarToNfa builds an ε-NFA from
+  // grammar text, returning the same form field-map as regexToNfa, or { error } on
+  // a parse / non-right-linear error. toGrammar derives a right-linear grammar from
+  // the current (built) machine as text ("" when nothing is built). Both record a
+  // derivation (see `derivation`) like regexToNfa / toRegex.
+  Q_INVOKABLE QVariantMap grammarToNfa(const QString& grammar);
+  Q_INVOKABLE QString toGrammar();
+  // Angluin's L✶ (see FsmLearn): actively learn the minimal DFA for the current
+  // machine's language, answering membership queries by simulation and equivalence
+  // queries against the hypothesis. Returns the learned DFA as the same form
+  // field-map convertToDfa() returns (previewed, then Apply), or { error } on a
+  // safety-cap / inconclusive outcome. Records the observation-table derivation.
+  Q_INVOKABLE QVariantMap learnDfa();
   // Run a batch of test words against the built machine (empty list when nothing
   // is built). `text` is one word per line; an optional leading "+ " marks a word
   // that should be accepted and "- " one that should be rejected. Returns a list
@@ -288,7 +319,9 @@ class FsmViewModel : public QObject {
   //   complementMachine()  — the complement DFA (Σ* \ L) of the current machine.
   //   combineMachine(op, otherForm) — the product DFA of the current machine and
   //   the machine described by `otherForm`, over the union of their alphabets;
-  //   `op` is "union", "intersection" or "difference".
+  //   `op` is "union", "intersection" or "difference". Unlike the others this
+  //   returns { machine: <form map>, derivation } — the product construction narrated
+  //   step by step (rule · reachable pairs · summary) for the Steps panel.
   Q_INVOKABLE QVariantMap complementMachine() const;
   Q_INVOKABLE QVariantMap combineMachine(const QString& op, const QVariantMap& otherForm) const;
   // Regular-operation constructions returning a new machine (an ε-NFA) to open in a
@@ -326,6 +359,11 @@ class FsmViewModel : public QObject {
   // when the target rejects it) }. The reference is compiled with the same
   // Thompson construction as the Regex field, then compared by language equivalence.
   Q_INVOKABLE QVariantMap gradeAgainstRegex(const QString& referenceRegex) const;
+  // Generate a fresh random practice exercise at `level` ("easy"/"medium"/"hard",
+  // or any other string for a mix). Returns { level, kind, title, prompt, reference,
+  // symbols, hints (list), seed } — the same shape the Practice panel's bank entries
+  // use, so grading reuses gradeAgainstRegex(reference). See FsmExercise.
+  Q_INVOKABLE QVariantMap randomExercise(const QString& level) const;
 
   // --- transducers (Moore / Mealy) ---
   // Simulate a transducer over the current machine's structure. `kind` is "moore"

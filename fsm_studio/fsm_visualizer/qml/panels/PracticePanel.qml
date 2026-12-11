@@ -94,6 +94,10 @@ Item {
     property int hintsShown: 0
     property bool showSolution: false
     property var result: null       // last grade result, or null
+    // A freshly generated random exercise (from FsmViewModel.randomExercise), or null
+    // when a bank exercise is selected. When set it becomes the active task; it is not
+    // part of the bank, so it is never marked solved.
+    property var randomEx: null
 
     // Solved-exercise memory (titles) + lifetime stats, persisted across sessions.
     Settings {
@@ -149,6 +153,9 @@ Item {
     }
     readonly property var ex: (root.sel >= 0 && root.sel < root.filtered.length)
                               ? root.filtered[root.sel] : null
+    // The task actually shown / graded: a generated random one if present, else the
+    // selected bank exercise.
+    readonly property var activeEx: root.randomEx ? root.randomEx : root.ex
 
     // Progress within the current tier.
     readonly property int tierSolved: {
@@ -158,6 +165,7 @@ Item {
     }
 
     function setTier(t) {
+        root.randomEx = null          // choosing a tier means browsing the bank
         root.tier = t
         root.sel = 0
         root.hintsShown = 0
@@ -165,21 +173,31 @@ Item {
         root.result = null
     }
     function selectExercise(i) {
+        root.randomEx = null          // picking from the bank leaves random mode
         root.sel = i
         root.hintsShown = 0
         root.showSolution = false
         root.result = null
     }
+    // Generate a fresh random exercise at `level` and make it the active task.
+    function generateRandom(level) {
+        if (!root.ctl) return
+        root.randomEx = root.ctl.randomExercise(level)
+        root.hintsShown = 0
+        root.showSolution = false
+        root.result = null
+    }
     function grade() {
-        root.result = (root.ctl && root.ctl.built && root.ex)
-                      ? root.ctl.gradeAgainstRegex(root.ex.reference) : null
+        root.result = (root.ctl && root.ctl.built && root.activeEx)
+                      ? root.ctl.gradeAgainstRegex(root.activeEx.reference) : null
         // Count only decided checks as attempts (ignore "too large"/parse errors).
         if (root.result && root.result.built && root.result.known) {
             progress.attempts += 1
             if (root.passed) {
                 root.curStreak += 1
                 if (root.curStreak > progress.bestStreak) progress.bestStreak = root.curStreak
-                if (root.ex) root.markSolved(root.ex.title)
+                // Only bank exercises are tracked as "solved" (random ones aren't in the bank).
+                if (!root.randomEx && root.ex) root.markSolved(root.ex.title)
             } else {
                 root.curStreak = 0
             }
@@ -270,7 +288,8 @@ Item {
                 Layout.fillWidth: true
                 text: "Build a machine for the language below in the Build tab, then press Check. "
                       + "Your answer is graded by comparing its language to a reference — exactly, "
-                      + "so a near-miss comes back with the shortest word you get wrong."
+                      + "so a near-miss comes back with the shortest word you get wrong. "
+                      + "Pick from the bank, or hit Random for an endless supply of fresh tasks."
                 wrapMode: Text.WordWrap
                 color: Theme.textMuted
                 font.pixelSize: 11
@@ -349,21 +368,33 @@ Item {
                     onActivated: (i) => root.selectExercise(i)
                 }
                 Rectangle {
-                    visible: !!root.ex
+                    visible: !!root.activeEx
                     radius: 4
                     implicitHeight: 20
                     implicitWidth: lvl.implicitWidth + 14
                     color: "transparent"
-                    border.color: root.ex ? root.tierColor(root.ex.level) : Theme.panelBorder
+                    border.color: root.activeEx ? root.tierColor(root.activeEx.level) : Theme.panelBorder
                     border.width: 1
                     Text {
                         id: lvl
                         anchors.centerIn: parent
-                        text: root.ex ? root.ex.level : ""
-                        color: root.ex ? root.tierColor(root.ex.level) : Theme.textMuted
+                        text: root.activeEx ? root.activeEx.level : ""
+                        color: root.activeEx ? root.tierColor(root.activeEx.level) : Theme.textMuted
                         font.pixelSize: 11; font.bold: true
                     }
                 }
+            }
+
+            // Random generator: an endless supply of fresh, auto-graded tasks.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                SectionLabel { text: "RANDOM" }
+                UiButton { text: "Easy";   onClicked: root.generateRandom("easy") }
+                UiButton { text: "Medium"; onClicked: root.generateRandom("medium") }
+                UiButton { text: "Hard";   onClicked: root.generateRandom("hard") }
+                UiButton { text: "Any";    onClicked: root.generateRandom("any") }
+                Item { Layout.fillWidth: true }
             }
 
             // The task.
@@ -377,16 +408,21 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         SectionLabel { text: "TASK" }
+                        Label {
+                            visible: !!root.randomEx
+                            text: "🎲 random"
+                            color: Theme.accent; font.pixelSize: 11; font.bold: true
+                        }
                         Item { Layout.fillWidth: true }
                         Label {
-                            visible: root.ex && root.ex.solved
+                            visible: !!(root.activeEx && root.activeEx.solved)
                             text: "✓ solved"
                             color: "#16a34a"; font.pixelSize: 11; font.bold: true
                         }
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: root.ex ? root.ex.prompt : ""
+                        text: root.activeEx ? root.activeEx.prompt : ""
                         textFormat: Text.MarkdownText
                         wrapMode: Text.WordWrap
                         color: Theme.textPrimary
@@ -394,15 +430,15 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: root.ex ? ("Alphabet Σ = { " + root.ex.symbols + " }") : ""
+                        text: root.activeEx ? ("Alphabet Σ = { " + root.activeEx.symbols + " }") : ""
                         color: Theme.textMuted
                         font.pixelSize: 11
                         font.family: "monospace"
                     }
                     UiButton {
                         text: "Start fresh (set Σ, clear the machine)"
-                        enabled: !!root.ex
-                        onClicked: if (root.win && root.ex) root.win.startExercise(root.ex.symbols)
+                        enabled: !!root.activeEx
+                        onClicked: if (root.win && root.activeEx) root.win.startExercise(root.activeEx.symbols)
                     }
                 }
             }
@@ -411,7 +447,7 @@ Item {
             UiButton {
                 text: "Check my machine"
                 highlighted: true
-                enabled: root.ctl && root.ctl.built && !!root.ex
+                enabled: root.ctl && root.ctl.built && !!root.activeEx
                 onClicked: root.grade()
             }
             Label {
@@ -499,13 +535,13 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
                 UiButton {
-                    text: root.ex && root.hintsShown < root.ex.hints.length ? "Show a hint" : "No more hints"
-                    enabled: root.ex && root.hintsShown < root.ex.hints.length
-                    onClicked: root.hintsShown = Math.min(root.hintsShown + 1, root.ex.hints.length)
+                    text: root.activeEx && root.hintsShown < root.activeEx.hints.length ? "Show a hint" : "No more hints"
+                    enabled: root.activeEx && root.hintsShown < root.activeEx.hints.length
+                    onClicked: root.hintsShown = Math.min(root.hintsShown + 1, root.activeEx.hints.length)
                 }
                 UiButton {
                     text: root.showSolution ? "Hide solution" : "Show a solution"
-                    enabled: !!root.ex
+                    enabled: !!root.activeEx
                     onClicked: root.showSolution = !root.showSolution
                 }
             }
@@ -514,7 +550,7 @@ Item {
                 delegate: Label {
                     required property int index
                     Layout.fillWidth: true
-                    text: "💡 " + (root.ex ? root.ex.hints[index] : "")
+                    text: "💡 " + (root.activeEx ? root.activeEx.hints[index] : "")
                     textFormat: Text.MarkdownText
                     wrapMode: Text.WordWrap
                     color: Theme.textMuted
@@ -523,9 +559,9 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                visible: root.showSolution && !!root.ex
-                text: root.ex ? ("One reference solution (as a regular expression — paste into the Regex "
-                       + "field and press → NFA to see a machine):\n\n`" + root.ex.reference + "`") : ""
+                visible: root.showSolution && !!root.activeEx
+                text: root.activeEx ? ("One reference solution (as a regular expression — paste into the Regex "
+                       + "field and press → NFA to see a machine):\n\n`" + root.activeEx.reference + "`") : ""
                 textFormat: Text.MarkdownText
                 wrapMode: Text.WrapAnywhere
                 color: Theme.textPrimary

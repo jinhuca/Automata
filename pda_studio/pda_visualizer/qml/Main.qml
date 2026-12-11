@@ -67,7 +67,16 @@ Item {
 
     // ---- theme + accent commands (invoked by each window's title bar) ----
     function setTheme(name) { app.themeName = name; prefs.themeName = name }
-    function pickAccent() { accentDialog.selectedColor = UiPalette.accent; accentDialog.open() }
+    // `win` is the window whose title-bar swatch was clicked. The accent dialog
+    // lives on this non-visual controller (it's shared by every window), so it has
+    // no window ancestor to parent to on its own — without a transient parent the
+    // native colour dialog opens behind the frameless window and seems to do
+    // nothing. Hand it the requesting window so it shows in front and takes focus.
+    function pickAccent(win) {
+        if (win) accentDialog.parentWindow = win
+        accentDialog.selectedColor = UiPalette.accent
+        accentDialog.open()
+    }
     function resetAccent() { app.userAccent = "transparent" }
     function setAccent(c) { app.userAccent = c }
 

@@ -37,7 +37,7 @@ PdaStudioWindow {
     onThemeSelected: (name) => { if (vwin.app) vwin.app.setTheme(name) }
     accentColor: UiPalette.accent
     accentIsCustom: vwin.app ? ("" + vwin.app.userAccent) !== "#00000000" : false
-    onAccentPickRequested: { if (vwin.app) vwin.app.pickAccent() }
+    onAccentPickRequested: { if (vwin.app) vwin.app.pickAccent(vwin) }
     onAccentResetRequested: { if (vwin.app) vwin.app.resetAccent() }
     onNewRequested: { if (vwin.app) vwin.app.newWindow(vwin); else vwin.newDocument() }
     onOpenRequested: dlgs.load()
@@ -60,9 +60,22 @@ PdaStudioWindow {
     property bool leftCollapsed: false  // collapse the left control panel to a strip
     property real leftExpandedWidth: 340
     property string leftTab: "build"    // active control-pane tab: "build" | "style" | "log"
+    // Visual-Studio-style docking for the left control pane (mirrors fsm_studio).
+    // Pinned = docked: the pane sits beside the strip and pushes the canvas. Unpinned
+    // = auto-hide: it floats over the canvas as a flyout, opened by clicking a tab and
+    // dismissed by clicking the canvas. `leftExpandedWidth` is the drag-resizable width.
+    property bool leftPinned: true
+    readonly property bool leftDockVisible: leftPinned && !leftCollapsed && !canvasFull
+    readonly property bool leftFlyoutOpen: !leftPinned && !leftCollapsed && !canvasFull
+    readonly property string leftTabTitle: ({ "build": "Build", "style": "Style", "log": "Log" })[leftTab] || "Build"
+    function togglePinned() { vwin.leftPinned = !vwin.leftPinned; vwin.leftCollapsed = false }
+    function selectTab(t) {
+        if (!vwin.leftPinned && !vwin.leftCollapsed && vwin.leftTab === t) { vwin.leftCollapsed = true; return }
+        vwin.leftTab = t
+        vwin.leftCollapsed = false
+    }
     property bool use3D: false          // show the Quick3D canvas instead of the 2D one
     property string inputWord: ""       // the run input word (edited in the Log tab, played by the overlay)
-    property bool runWasActive: false   // edge-detect run start, to auto-open the Log tab once
     property real overlayX: -1          // dragged run-overlay position (< 0 = default bottom-centre)
     property real overlayY: -1
 
@@ -382,16 +395,9 @@ PdaStudioWindow {
         function onViewChanged() { vwin.markModified() }   // view edits persist via the session doc
     }
 
-    // Auto-open the Log tab on run/step (mirrors fsm): switch once when a run starts,
-    // and on every manual step, so the trace + moves are visible without hunting.
-    Connections {
-        target: vm
-        function onRunChanged() {
-            if (vm.running && !vwin.runWasActive) { vwin.leftTab = "log"; vwin.leftCollapsed = false }
-            vwin.runWasActive = vm.running
-        }
-        function onStepped() { vwin.leftTab = "log"; vwin.leftCollapsed = false }
-    }
+    // Note: playback/stepping no longer force the Log tab into view (mirrors fsm).
+    // The pane stays wherever the user left it — auto-revealing it was noisy and
+    // clashed with full-screen playback. Open Log via its TabToggle when wanted.
 
     // ---- Unsaved-changes guard (veto the first close while modified) ----
     property var _closeProceed: null
@@ -532,47 +538,27 @@ PdaStudioWindow {
                 ToolTip.text: vwin.leftCollapsed ? "Expand panel" : "Collapse panel"
             }
         }
-        TabToggle { label: "Build"; checked: vwin.leftTab === "build" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "build"; vwin.leftCollapsed = false } }
-        TabToggle { label: "Style"; checked: vwin.leftTab === "style" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "style"; vwin.leftCollapsed = false } }
-        TabToggle { label: "Log"; checked: vwin.leftTab === "log" && !vwin.leftCollapsed; onClicked: { vwin.leftTab = "log"; vwin.leftCollapsed = false } }
+        TabToggle { label: "Build"; checked: vwin.leftTab === "build" && !vwin.leftCollapsed; onClicked: vwin.selectTab("build") }
+        TabToggle { label: "Style"; checked: vwin.leftTab === "style" && !vwin.leftCollapsed; onClicked: vwin.selectTab("style") }
+        TabToggle { label: "Log"; checked: vwin.leftTab === "log" && !vwin.leftCollapsed; onClicked: vwin.selectTab("log") }
         Item { Layout.fillHeight: true }
     }
 
-    SplitView {
-        id: outerSplit
-        anchors {
-            left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom
-            leftMargin: tabStrip.visible ? 34 : 14; rightMargin: 14; topMargin: 14; bottomMargin: 14
-        }
-        orientation: Qt.Horizontal
-        // Remember the expanded panel width (collapse/expand restores to this).
-        onResizingChanged: if (!resizing && !vwin.leftCollapsed) vwin.leftExpandedWidth = controlPane.width
-
-        handle: Rectangle {
-            id: hHandle
-            implicitWidth: 14
-            implicitHeight: 14
-            color: "transparent"
-            readonly property bool active: SplitHandle.hovered || SplitHandle.pressed
-            readonly property bool held: SplitHandle.pressed
-            Rectangle {
-                anchors.centerIn: parent
-                readonly property bool vertBar: hHandle.height >= hHandle.width
-                width: vertBar ? 2 : 30
-                height: vertBar ? 30 : 2
-                radius: 1
-                color: hHandle.held ? Theme.accent : (hHandle.active ? Theme.panelBorder : "transparent")
-            }
-        }
-
-        // Control pane: Build (definition form) / Control (run + appearance) / Log,
-        // in a rounded, neon-lit frame.
+        // ===== Left control pane — Visual-Studio-style dock / auto-hide =====
+        // Pinned (default): docks beside the tab strip and pushes the canvas (canvasPane
+        // reserves its width). Auto-hide (unpinned): floats over the canvas as a flyout
+        // that slides in on a tab click and slides off when the canvas is clicked. Width
+        // is drag-resizable via paneResizer — these replace the former SplitView.
         Frame {
             id: controlPane
-            SplitView.preferredWidth: vwin.leftExpandedWidth
-            SplitView.minimumWidth: 280
-            SplitView.maximumWidth: 460
-            visible: !vwin.canvasFull && !vwin.leftCollapsed
+            readonly property int baseLeft: tabStrip.visible ? 34 : 14
+            width: vwin.leftExpandedWidth
+            anchors.top: parent.top; anchors.bottom: parent.bottom
+            anchors.topMargin: 14; anchors.bottomMargin: 14
+            x: (vwin.leftDockVisible || vwin.leftFlyoutOpen) ? baseLeft : (baseLeft - width - 48)
+            visible: !vwin.canvasFull && (vwin.leftPinned ? !vwin.leftCollapsed : true)
+            z: vwin.leftPinned ? 1 : 50   // a flyout rides above the canvas
+            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
             // Inset the (clip:true) ZoomPane off the rounded border; flush against it
             // the square clip cut the top edge, making the border look broken.
             padding: 6
@@ -581,11 +567,51 @@ PdaStudioWindow {
                 NeonGlow { anchors.fill: parent; radius: 8 }   // neon: lit-border frame
             }
 
+            // VS-style pane header: active-tab title + pin (dock/auto-hide) + hide.
+            RowLayout {
+                id: paneHeader
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                height: 24
+                spacing: 2
+                Label {
+                    Layout.fillWidth: true; Layout.leftMargin: 2
+                    text: vwin.leftTabTitle
+                    color: Theme.textPrimary; font.pixelSize: 12; font.bold: true
+                    elide: Text.ElideRight
+                }
+                Rectangle {   // pin: upright when docked, tilted when auto-hide
+                    Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 5
+                    color: pinMa.containsMouse ? Theme.button : "transparent"
+                    Label {
+                        anchors.centerIn: parent; text: "📌"; font.pixelSize: 13
+                        rotation: vwin.leftPinned ? 0 : -45
+                        Behavior on rotation { NumberAnimation { duration: 120 } }
+                    }
+                    MouseArea {
+                        id: pinMa; anchors.fill: parent; hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor; onClicked: vwin.togglePinned()
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: vwin.leftPinned ? "Auto-hide this panel" : "Dock this panel"
+                    }
+                }
+                Rectangle {   // hide: collapse to the tab strip
+                    Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 5
+                    color: closeMa.containsMouse ? Theme.button : "transparent"
+                    Label { anchors.centerIn: parent; text: "✕"; color: Theme.textPrimary; font.pixelSize: 12 }
+                    MouseArea {
+                        id: closeMa; anchors.fill: parent; hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor; onClicked: vwin.leftCollapsed = true
+                        ToolTip.visible: containsMouse; ToolTip.text: "Hide panel"
+                    }
+                }
+            }
+
             // Ctrl+wheel (or Ctrl +/-/0) scales the whole Build / Control / Log
             // content — fonts, spacing and controls together.
             ZoomPane {
                 id: leftZoomPane
-                anchors.fill: parent
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                anchors.top: paneHeader.bottom; anchors.topMargin: 6
 
                 StackLayout {
                 anchors.fill: parent
@@ -939,8 +965,13 @@ PdaStudioWindow {
         // than a borderless surface the controls appear to float over.
         Frame {
             id: canvasPane
-            SplitView.fillWidth: true
-            SplitView.minimumWidth: 400
+            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+            anchors.rightMargin: 14; anchors.topMargin: 14; anchors.bottomMargin: 14
+            anchors.left: parent.left
+            // Reserve the pane's width only when docked (pinned); a flyout overlays.
+            anchors.leftMargin: vwin.leftDockVisible
+                                ? (controlPane.baseLeft + controlPane.width + 10)
+                                : (tabStrip.visible ? 34 : 14)
             clip: true
             padding: 0
             background: Rectangle {
@@ -972,5 +1003,34 @@ PdaStudioWindow {
                 }
             }
         }
-    }
+
+        // Flyout scrim: clicking the canvas dismisses an auto-hide (unpinned) pane.
+        MouseArea {
+            id: flyoutScrim
+            anchors.fill: parent
+            anchors.leftMargin: tabStrip.visible ? 34 : 14
+            anchors.topMargin: 14; anchors.bottomMargin: 14; anchors.rightMargin: 14
+            visible: vwin.leftFlyoutOpen
+            enabled: visible
+            z: 40
+            onClicked: vwin.leftCollapsed = true
+            Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.05 }
+        }
+
+        // Drag the pane's right edge to resize it (docked or flyout).
+        MouseArea {
+            id: paneResizer
+            visible: !vwin.canvasFull && (vwin.leftDockVisible || vwin.leftFlyoutOpen)
+            enabled: visible
+            z: controlPane.z + 1
+            width: 10
+            anchors.top: controlPane.top; anchors.bottom: controlPane.bottom
+            x: controlPane.x + controlPane.width - 5
+            cursorShape: Qt.SizeHorCursor
+            onPositionChanged: function (m) {
+                if (!pressed) return
+                var p = mapToItem(controlPane.parent, m.x, m.y)
+                vwin.leftExpandedWidth = Math.max(280, Math.min(680, p.x - controlPane.x))
+            }
+        }
 }

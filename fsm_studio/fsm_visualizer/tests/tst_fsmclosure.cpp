@@ -94,6 +94,7 @@ class TstFsmClosure : public QObject {
     void intersectionDisjointIsEmpty();
     void differenceMatchesAndNot();
     void unionResultIsDeterministic();
+    void combineRecordsDerivation();
     void reverseMatchesReversedWords();
     void starMatchesKleene();
     void starAcceptsEmptyWord();
@@ -297,6 +298,27 @@ void TstFsmClosure::containmentFindsCounterexample()
     QVERIFY(fsmanalyze::accepts(a, r.word));        // A accepts the counterexample
     QVERIFY(!fsmanalyze::accepts(b, r.word));        // B rejects it
     QVERIFY(fsmanalyze::accepts(r.def, r.word));     // the product accepts its own witness
+}
+
+// combine() fills the derivation with the product construction: a rule step, a
+// reachable-pairs table (4 columns, with the accepting pairs tinted), and a summary
+// — without changing the machine it builds.
+void TstFsmClosure::combineRecordsDerivation()
+{
+    const FsmDefinition a = endsWithA(), b = endsWithB();
+    const FsmDefinition plain = fsmclosure::combine(a, b, fsmclosure::BinOp::Union);
+
+    fsmderiv::Derivation d;
+    const FsmDefinition narrated = fsmclosure::combine(a, b, fsmclosure::BinOp::Union, &d);
+
+    // The narration doesn't change the result.
+    QCOMPARE(narrated.states, plain.states);
+    QCOMPARE(narrated.accept, plain.accept);
+
+    QCOMPARE(int(d.size()), 3);                       // rule · reachable pairs · summary
+    QCOMPARE(d.at(1).columns.size(), 4);              // pair · A? · B? · in result?
+    QVERIFY(!d.at(1).rows.isEmpty());
+    QVERIFY(!d.at(1).classes.isEmpty());              // ends-with-a ∪ ends-with-b has accepting pairs
 }
 
 QTEST_MAIN(TstFsmClosure)

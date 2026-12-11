@@ -22,4 +22,23 @@ namespace fsmconvert {
 fsmdef::FsmDefinition toDfa(const fsmdef::FsmDefinition& nfa,
                             fsmderiv::Derivation* trace = nullptr);
 
+// Remove ε-moves from `enfa`, producing an equivalent ε-free NFA over the *same*
+// states (the standard construction): for each state q, δ'(q,a) is the ε-closure of
+// everywhere the ε-closure of q can go on a; q is accepting iff its ε-closure
+// contains an original accepting state; the start state is unchanged. The result
+// has no ε-transitions (states left unreachable by it are kept, so the step is
+// visible). When `trace` is non-null it narrates, per state, its ε-closure and the
+// resulting symbol moves. A no-op (copy) when `enfa` already has no ε-moves.
+fsmdef::FsmDefinition removeEpsilon(const fsmdef::FsmDefinition& enfa,
+                                    fsmderiv::Derivation* trace = nullptr);
+
+// Complete a (partial) DFA into a *total* one for the same language: every
+// (state, symbol) with no move is routed to a non-accepting dead state "∅" (which
+// self-loops on every symbol). The language is unchanged because the trap never
+// accepts. A no-op (copy) when the DFA is already total. Intended for a DFA; on an
+// NFA it still adds the missing-move trap but determinism is unaffected. When
+// `trace` is non-null it narrates the missing (state, symbol) pairs sent to the trap.
+fsmdef::FsmDefinition completeDfa(const fsmdef::FsmDefinition& dfa,
+                                  fsmderiv::Derivation* trace = nullptr);
+
 }  // namespace fsmconvert

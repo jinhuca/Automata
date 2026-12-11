@@ -36,8 +36,12 @@ fsmdef::FsmDefinition complement(const fsmdef::FsmDefinition& a);
 // Product machine of `a` and `b` for the given binary operation, over the union of
 // the two alphabets. Both inputs are determinised + completed first; each product
 // state is a pair "sA·sB" of the two subset-DFA states. The result is a DFA.
+// When `deriv` is non-null it is filled with the product construction: the rule, the
+// table of reachable pairs (which side accepts, and whether the pair is accepting
+// under `op`), and a short summary — so the UI can narrate / tint the result.
 fsmdef::FsmDefinition combine(const fsmdef::FsmDefinition& a,
-                              const fsmdef::FsmDefinition& b, BinOp op);
+                              const fsmdef::FsmDefinition& b, BinOp op,
+                              fsmderiv::Derivation* deriv = nullptr);
 
 // Symmetric-difference product A △ B: the product DFA on pair states "sA·sB" that
 // accepts a word iff *exactly one* of A, B accepts it, so L = L(A) △ L(B). Its

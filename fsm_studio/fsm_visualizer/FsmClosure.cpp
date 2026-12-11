@@ -99,7 +99,7 @@ fsmdef::FsmDefinition complement(const fsmdef::FsmDefinition &a)
 }
 
 fsmdef::FsmDefinition combine(const fsmdef::FsmDefinition &a, const fsmdef::FsmDefinition &b,
-                              BinOp op)
+                              BinOp op, fsmderiv::Derivation *deriv)
 {
     const QStringList sigma = unionAlphabet(a, b);
     const Dfa da = indexDfa(determiniseOver(a, sigma));
@@ -153,6 +153,70 @@ fsmdef::FsmDefinition combine(const fsmdef::FsmDefinition &a, const fsmdef::FsmD
             addEdge(out, curName, sym, tn);
         }
     }
+
+    if (deriv) {
+        const QChar dot(0x00B7);
+        auto tick = [](bool v) { return v ? QStringLiteral("✓") : QStringLiteral("·"); };
+        const QString opSym = op == BinOp::Union         ? QStringLiteral("∪")
+                            : op == BinOp::Intersection  ? QStringLiteral("∩")
+                                                         : QStringLiteral("∖");
+        const QString rule = op == BinOp::Union         ? QStringLiteral("**either** side accepts")
+                           : op == BinOp::Intersection  ? QStringLiteral("**both** sides accept")
+                                                        : QStringLiteral("**A accepts and B does not**");
+
+        // Step 1 — the construction rule.
+        fsmderiv::Step s1;
+        s1.title = QStringLiteral("The product automaton  A %1 B").arg(opSym);
+        s1.detail = QStringLiteral(
+            "Both inputs are first **determinised and completed** over the shared alphabet, then run "
+            "**in lockstep**. A product state `a%1b` means \"A is in `a` and B is in `b`\"; on each "
+            "symbol both sides move together, so the product is again a DFA. The start pair is `%2`. "
+            "A pair is **accepting** when %3 — giving L(A %4 B) = L(A) %4 L(B).")
+            .arg(dot).arg(start).arg(rule).arg(opSym);
+        deriv->push_back(s1);
+
+        // Step 2 — the reachable pairs and which the result accepts.
+        fsmderiv::Step s2;
+        s2.title = QStringLiteral("Reachable pairs");
+        s2.columns = {QStringLiteral("pair  a%1b").arg(dot), QStringLiteral("A accepts"),
+                      QStringLiteral("B accepts"), QStringLiteral("in result?")};
+        const int cap = 60;
+        int shown = 0;
+        QStringList acceptClass;
+        for (const QString &nm : out.states) {
+            const Pair p = byName.value(nm);
+            const bool wa = da.accept.contains(p.a), wb = db.accept.contains(p.b);
+            const bool acc = accepts(wa, wb);
+            if (acc)
+                acceptClass << nm;
+            if (shown < cap) {
+                s2.rows.push_back(QStringList{nm, tick(wa), tick(wb),
+                                              acc ? QStringLiteral("✓ accept") : QString()});
+                ++shown;
+            }
+        }
+        s2.detail = (out.states.size() > cap)
+            ? QStringLiteral("%1 reachable pairs (showing the first %2); the **accept** pairs are the "
+                             "product's accepting states.").arg(out.states.size()).arg(cap)
+            : QStringLiteral("%1 reachable pairs. The **accept** pairs (highlighted) are exactly the "
+                             "accepting states of the result.").arg(out.states.size());
+        if (!acceptClass.isEmpty())
+            s2.classes.push_back(acceptClass);  // tint every accepting pair
+        deriv->push_back(s2);
+
+        // Step 3 — summary.
+        fsmderiv::Step s3;
+        s3.title = QStringLiteral("Result");
+        s3.detail = acceptClass.isEmpty()
+            ? QStringLiteral("No reachable pair is accepting, so L(A %1 B) = ∅ — the result accepts "
+                             "**nothing**. Run **Minimize** to collapse it to a single dead state.")
+                  .arg(opSym)
+            : QStringLiteral("The product has **%1 states** (%2 accepting); it is a DFA for "
+                             "L(A) %3 L(B). Run **Minimize** for its canonical form.")
+                  .arg(out.states.size()).arg(acceptClass.size()).arg(opSym);
+        deriv->push_back(s3);
+    }
+
     return out;
 }
 

@@ -117,7 +117,12 @@ Item {
         var other = root.candidates[root.selected].win
         if (!other || !other.controller) return
         var label = "(" + root.thisName() + ") " + sym + " (" + root.candidates[root.selected].name + ")"
-        root.openResult(root.ctl.combineMachine(op, other.controller.definitionMap()), label)
+        var res = root.ctl.combineMachine(op, other.controller.definitionMap())
+        if (!res || !res.machine) return
+        // Open focused on the "reachable pairs" step (index 1), whose class tint shows
+        // the accepting product states on the result canvas as the construction lands.
+        var focus = (res.derivation && res.derivation.length >= 2) ? 1 : -1
+        if (root.win && root.win.app) root.win.app.openComputed(res.machine, label, res.derivation, focus)
     }
     function reverseOp() {
         if (!root.ctl || !root.ctl.built) return

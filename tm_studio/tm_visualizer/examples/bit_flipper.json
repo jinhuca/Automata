@@ -1,0 +1,11 @@
+{
+    "states": "q0, qacc",
+    "input": "0, 1",
+    "tape": "0, 1, _",
+    "blank": "_",
+    "transitions": "q0, 0 -> q0, 1, R\nq0, 1 -> q0, 0, R\nq0, _ -> qacc, _, S",
+    "initial": "q0",
+    "accept": "qacc",
+    "reject": "",
+    "ui": { "theme": "light" }
+}
